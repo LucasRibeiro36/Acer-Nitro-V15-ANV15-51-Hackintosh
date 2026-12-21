@@ -32,8 +32,8 @@ nullmoth 2.9+ in `pitfalls.md`. The 1401 app installed a 3.x driver on this unit
 
 | Component | Setup on this unit |
 |---|---|
-| Intel UHD | The installed EFI loads WhateverXe 0.9.0, AMFIAnchor 0.1.2 and AMFIAnchorInjector. Install the WhateverXe-Graphics 0.4.6 package separately in macOS. Apple's TGL driver accelerates the desktop. |
-| RTX 3050 | `-nmintelfboff` keeps NMIntelFB off the panel. `nvaccel=1` enables the headless NVIDIA accelerator. Select apps with [nmx-intel's ondemand.sh](https://github.com/kitsuneislife/nmx-intel/blob/main/tools/hybrid/ondemand.sh). RTX rendering still needs verification here. |
+| Intel UHD | The installed EFI loads WhateverXe 0.9.0, AMFIAnchor 0.1.2 and AMFIAnchorInjector. Install the WhateverXe-Graphics 0.4.6 package separately in macOS. Apple's TGL driver accelerates the desktop. Intel UHD reports Metal 2. |
+| RTX 3050 | `-nmintelfboff` keeps NMIntelFB off the panel. `nvaccel=1` enables the headless NVIDIA accelerator. Select apps with [nmx-intel's ondemand.sh](https://github.com/kitsuneislife/nmx-intel/blob/main/tools/hybrid/ondemand.sh). The RTX reports Metal 3. The sysctl value is `debug.nvaccel_headless = 1`. |
 
 The installed EFI includes `-allow3d` and `-disablegfxfirmware` for WhateverXe. It omits `-v` because the
 verbose console writes where the TGL accelerator stores its rings. It also omits `-nvoff` because that flag
@@ -69,10 +69,32 @@ System Settings and `system_profiler` on the WhateverXe route.
 
 [build.sh](../tools/build.sh) generates UTBMap.kext from a port table recorded under Linux using ACPI
 `_UPC`, sysfs `connect_type` and USB 2/3 peer information. USBToolBox applies it in the installed stage.
+HS10 is confirmed as the Bluetooth port.
 HS02 is mapped as the USB 2 lane of the USB-C socket. That assignment still needs a physical port test.
 
 CachyOS uses Limine on the Windows ESP. `Misc/BlessOverride` points to `\EFI\limine\limine_x64.efi`
 so OpenCore includes it in the picker.
+
+## Bluetooth
+
+[make_config.py](../tools/make_config.py) writes both variables under `7C436110-AB2A-4BBB-A880-FE41995C9F82`.
+It lists both names in NVRAM `Delete` and sets them as zero-filled `Data` in `Add`.
+
+| Variable | Data in Add |
+|---|---|
+| `bluetoothInternalControllerInfo` | 14 zero bytes |
+| `bluetoothExternalDongleFailed` | 1 zero byte |
+
+With these settings, Bluetooth reports state `On` and chipset `THIRD_PARTY_DONGLE`.
+The controller uses firmware `BT_RAM_CODE_MT7961_1_2_hdr.bin` and USB ID `04CA:3802`.
+
+## Brightness
+
+The installed stage alone adds [SSDT-PNLF.dsl](../acpi/SSDT-PNLF.dsl) alongside the existing BrightnessKeys kext.
+The SSDT defines `\_SB.PC00.GFX0.PNLF` with `_HID` set to `APP0002` and `_CID` to `backlight`.
+Its `_UID` is 19 (`0x13`) for the WhateverXe profile. Its `_STA` reports the device present only under `_OSI ("Darwin")`.
+
+See [b00t0x/WhateverXe#211](https://github.com/b00t0x/WhateverXe/issues/211) and [mrgoba5/Acer-Nitro-Lite-16-Hackintosh-Tahoe](https://github.com/mrgoba5/Acer-Nitro-Lite-16-Hackintosh-Tahoe).
 
 ## Status on this unit
 
@@ -80,9 +102,13 @@ so OpenCore includes it in the picker.
 |---|---|
 | Sequoia and internal panel | Installed. Reaches the desktop with Intel UHD acceleration through WhateverXe. |
 | OpenCore | Still boots from the USB stick. |
-| Wi-Fi and headless RTX | Hybrid configuration applied. Wi-Fi operation and RTX rendering in selected apps are unconfirmed. |
-| Sleep | Disabled with `pmset disablesleep 1` during an earlier attempt. Untested with WhateverXe. |
-| Bluetooth | SimpleMtkBtFw 1.1.0, SimpleMtkBtPatcher and BlueToolFixup configured. Untested. |
+| Hybrid graphics | Confirmed. Intel UHD reports Metal 2. The headless RTX 3050 reports Metal 3. |
+| Wi-Fi | Works. |
+| Sleep | Previously disabled with `pmset disablesleep 1`. Slept and woke successfully in one 10-second test. Longer sleep untested. |
+| Bluetooth | Turns on with SimpleMtkBtFw 1.1.0, SimpleMtkBtPatcher, BlueToolFixup and the NVRAM settings above. Bluetooth audio untested. |
+| Internal speakers | Work. |
+| Ethernet | RTL8111 works. |
+| Brightness | SSDT-PNLF and BrightnessKeys configured. Untested. |
 | CPU topology | CpuTopologyRebuild and its HT kernel patch enabled in the installed stage. Result unverified. |
-| USB | Port map unverified, including HS02 as USB-C. |
-| CPU name | About This Mac shows the processor as unknown. Cosmetic: `revpatch=cpuname` would set it but crashes System Settings on this route (RestrictEvents 1.1.6, the latest release). |
+| USB | HS10 confirmed for Bluetooth. HS02 as USB-C still needs a physical test. |
+| CPU name | Tested `revpatch=cpuname`. The patch loaded, but About This Mac still showed “Unknown”. Removed the patch. |

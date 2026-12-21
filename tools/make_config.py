@@ -143,9 +143,11 @@ def main() -> None:
         del c[k]
 
     # ACPI: only our SSDTs, no renames or patches.
+    # SSDT-PNLF is the WhateverXe backlight: installed stage only, the installer has no Intel driver.
     c["ACPI"]["Add"] = [
         {"Comment": p.stem, "Enabled": True, "Path": p.name}
         for p in sorted((oc / "ACPI").glob("*.aml"))
+        if a.stage == "installed" or p.stem != "SSDT-PNLF"
     ]
     c["ACPI"]["Delete"] = []
     c["ACPI"]["Patch"] = []
@@ -260,8 +262,12 @@ def main() -> None:
     # SIP stays on for the installer; the NVIDIA driver stage needs 0x0A43 (nullmoth README).
     boot["csr-active-config"] = bytes.fromhex("00000000" if a.stage == "installer" else "430A0000")
     boot["prev-lang:kbd"] = b"en-US:0"
+    # Bluetooth state the stack keeps in NVRAM, reset to zero on every boot (14 and 1 bytes).
+    boot["bluetoothInternalControllerInfo"] = bytes(14)
+    boot["bluetoothExternalDongleFailed"] = bytes(1)
     n["Add"][APPLE_VENDOR] = {"revcpu": 1, "revcpuname": "Intel Core i5-13420H"}
-    n["Delete"][APPLE_BOOT] = sorted(set(n["Delete"][APPLE_BOOT]) | {"boot-args", "csr-active-config", "prev-lang:kbd"})
+    n["Delete"][APPLE_BOOT] = sorted(set(n["Delete"][APPLE_BOOT]) | {"boot-args", "csr-active-config", "prev-lang:kbd",
+                                                                  "bluetoothInternalControllerInfo", "bluetoothExternalDongleFailed"})
     n["Delete"][APPLE_VENDOR] = sorted(set(n["Delete"].get(APPLE_VENDOR, [])) | {"revcpu", "revcpuname"})
     n["WriteFlash"] = True
 
