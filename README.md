@@ -1,5 +1,9 @@
 # Acer Nitro V 15 (ANV15-51) — macOS Sequoia
 
+> **Fork note.** LucasRibeiro36 forked this EFI from [kitsuneislife](https://github.com/kitsuneislife/Acer-Nitro-V15-ANV15-51-Hackintosh).
+> The graphics, status and Wi-Fi reports below describe the upstream unit. Its NMIntelFB route fails with nullmoth 2.9+.
+> On this unit, WhateverXe accelerates the Intel UHD desktop. See [this unit's setup and status](docs/this-unit.md).
+
 Bare-metal OpenCore EFI for the Acer Nitro V 15 ANV15-51 (i5-13420H, RTX 3050 Laptop), running macOS 15.8.1 with a
 **hardware-accelerated desktop on the internal panel**.
 
@@ -33,12 +37,21 @@ playback work, and it turns on by itself at boot. Details and patches: [nmx-inte
 - **acidanthera:** Lilu, VirtualSMC (SMCProcessor, SMCBatteryManager), AppleALC, RestrictEvents, NVMeFix,
   BrightnessKeys, VoodooPS2
 - **Input:** VoodooI2C + VoodooI2CHID
-- **Other:** ECEnabler, RealtekRTL8111, AMFIPass
-- **Graphics:** nullmoth's NVRM / NVAccel / NVRMFB (NVIDIA driver 2.3.6, with the nmx-intel patches) and NMIntelFB (panel), installed in `/Library/Extensions`
+- **Other:** ECEnabler, RealtekRTL8111, AMFIPass (from 1401 with `--nullmoth`)
+- **Graphics:** WhateverXe 0.9.0, AMFIAnchor 0.1.2 and AMFIAnchorInjector in the EFI. WhateverXe-Graphics 0.4.6
+  in macOS for the Intel panel. The hybrid setup uses nullmoth's NVIDIA driver for selected apps.
+- **USB:** USBToolBox 1.2.0 with the generated UTBMap
 - **Wi-Fi:** AirportMtkWlan (see below), installed in `/Library/Extensions`
 
 `tools/build.sh` downloads pinned releases (SHA-256 checked, [tools/sources.tsv](tools/sources.tsv)), and
 `tools/make_config.py` writes `config.plist`. ACPI sources are in [acpi/](acpi/).
+
+The default build targets the installer. For the installed system, use your private SMBIOS JSON and the
+`EFI` directory prepared by the 1401 app. The build writes `build/EFI`.
+
+```sh
+tools/build.sh --stage installed --smbios /path/to/smbios.json --nullmoth /path/to/1401/EFI
+```
 
 ## Wi-Fi
 
