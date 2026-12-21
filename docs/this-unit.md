@@ -162,6 +162,8 @@ See [b00t0x/WhateverXe#211](https://github.com/b00t0x/WhateverXe/issues/211) and
 | Ethernet | RTL8111 works. |
 | Brightness | Works with SSDT-PNLF (`_UID` 19 / `0x13`) and BrightnessKeys. |
 | Fn keys | Work. |
+| Keyboard and touchpad | Work. |
+| Battery status | Works. |
 | CPU topology | CpuTopologyRebuild and its HT kernel patch enabled in the installed stage. Result unverified. |
 | USB | USB 2 map confirmed, including HS02 for USB-C and HS10 for Bluetooth. USB 3 (SuperSpeed) ports untested. |
 | CPU name | Tested `revpatch=cpuname`. The patch loaded, but About This Mac still showed “Unknown”. Removed the patch. |

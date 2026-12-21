@@ -23,8 +23,8 @@ HDMI is wired to the RTX. Booting with a monitor connected still needs a test.
 | Hybrid graphics | ✅ Intel UHD drives the desktop. The headless RTX scored 45,627 in Geekbench 7 GPU Metal. |
 | Brightness | ✅ Works with SSDT-PNLF and BrightnessKeys. |
 | Fn keys | ✅ Working. |
-| Keyboard and touchpad | ⏳ No test result recorded for this unit. |
-| Battery status | ⏳ No test result recorded for this unit. |
+| Keyboard and touchpad | ✅ Working. |
+| Battery status | ✅ Working. |
 | Ethernet | ✅ RTL8111 works. |
 | Wi-Fi 6 | ✅ Reconnected automatically after both wake tests. |
 | Bluetooth | ✅ Audio works. Bluetooth also returned after both wake tests. |
