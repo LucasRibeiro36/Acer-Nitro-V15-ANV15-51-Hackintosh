@@ -1,7 +1,7 @@
 # Acer Nitro V 15 ANV15-51 — this unit
 
 LucasRibeiro36's unit has the same board as kitsuneislife's, an i5-13420H, 16 GB of RAM and Insyde BIOS V1.60.
-It reaches the Sequoia desktop with WhateverXe accelerating the Intel UHD on the internal panel.
+It runs macOS Sequoia 15.8.4 and reaches the desktop with WhateverXe accelerating the Intel UHD on the internal panel.
 
 ## BIOS and NVMe
 
@@ -28,16 +28,25 @@ The ANV15-52 showed the same hang in [Thatisjigen/acer-nitro-anv15-52-macos#1](h
 
 The upstream setup used the RTX 3050 for the whole desktop and NMIntelFB for the Intel-wired panel.
 That gave a black screen here. The nmx-intel project records hangs and black screens with NMIntelFB on
-nullmoth 2.9+ in `pitfalls.md`. The 1401 app installed a 3.x driver on this unit.
+nullmoth 2.9+ in `pitfalls.md`. This unit runs nullmoth 3.4.1 in hybrid mode.
 
 | Component | Setup on this unit |
 |---|---|
-| Intel UHD | The installed EFI loads WhateverXe 0.9.0, AMFIAnchor 0.1.2 and AMFIAnchorInjector. Install the WhateverXe-Graphics 0.4.6 package separately in macOS. Apple's TGL driver accelerates the desktop. Intel UHD reports Metal 2. |
-| RTX 3050 | `-nmintelfboff` keeps NMIntelFB off the panel. `nvaccel=1` enables the headless NVIDIA accelerator. Select apps with [nmx-intel's ondemand.sh](https://github.com/kitsuneislife/nmx-intel/blob/main/tools/hybrid/ondemand.sh). The RTX reports Metal 3. The sysctl value is `debug.nvaccel_headless = 1`. |
+| Intel UHD | The installed EFI loads WhateverXe 0.9.0, AMFIAnchor 0.1.2 and AMFIAnchorInjector. Install the WhateverXe-Graphics 0.4.6 package separately in macOS. Apple's TGL driver accelerates the desktop. Intel UHD reports Metal 2. Three Geekbench GPU tests score zero: Face Tracking, Super Resolution and Particle Physics. |
+| RTX 3050 | `-nmintelfboff` keeps NMIntelFB off the panel. `nvaccel=1` enables the headless NVIDIA accelerator. The RTX reports Metal 3. The sysctl value is `debug.nvaccel_headless = 1`. |
+
+Intel UHD is the default GPU. To use the RTX, allow the process that runs the workload in
+[nmx-intel's ondemand.sh](https://github.com/kitsuneislife/nmx-intel/blob/main/tools/hybrid/ondemand.sh).
+For Geekbench 7, allow the worker process `geekbench_avx2`. Then select the RTX inside the app.
+The RTX 3050 scored 45,627 in the GPU Metal benchmark.
+
+The HDMI port is wired to the RTX. Booting without a monitor created no framebuffer.
+Booting with a monitor connected remains untested. The test flags `nvfb=1 nvfbheads=4` are
+only on the USB stick. They are absent from `tools/make_config.py`.
 
 The installed EFI includes `-allow3d` and `-disablegfxfirmware` for WhateverXe. It omits `-v` because the
-verbose console writes where the TGL accelerator stores its rings. It also omits `-nvoff` because that flag
-disables AirportMtkWlan. RestrictEvents uses `revpatch=sbvmm` alone. The `cpuname` patch caused crashes in
+verbose console writes where the TGL accelerator stores its rings.
+RestrictEvents uses `revpatch=sbvmm` alone. The `cpuname` patch caused crashes in
 System Settings and `system_profiler` on the WhateverXe route.
 
 ## Installed EFI and post-install
@@ -52,8 +61,8 @@ System Settings and `system_profiler` on the WhateverXe route.
    sudo diskutil mount diskXs1
    ```
 
-3. From the repo in macOS, run `bash tools/macos-postinstall.sh` as your user. It builds and installs
-   AirportMtkWlan, then prompts for the manual NVIDIA driver install in 1401. Leave the experimental AMD / Intel
+3. From the repo in macOS, run `bash tools/macos-postinstall.sh` as your user. It installs the Sequoia Wi-Fi-only
+   AirportMtkWlan release in `/Library/Extensions`, then prompts for the manual NVIDIA driver install in 1401. Leave the experimental AMD / Intel
    driver off. Rerun the script after each requested reboot. It skips NMIntelFB.
 4. For the full build, supply the `EFI` directory that 1401 updated. It contains `OC/Kexts/AMFIPass.kext`
    and `OC/Tools/NullMothSafe.efi`. These PolyForm Noncommercial files are kept out of the repo.
@@ -69,11 +78,29 @@ System Settings and `system_profiler` on the WhateverXe route.
 
 [build.sh](../tools/build.sh) generates UTBMap.kext from a port table recorded under Linux using ACPI
 `_UPC`, sysfs `connect_type` and USB 2/3 peer information. USBToolBox applies it in the installed stage.
-HS10 is confirmed as the Bluetooth port.
-HS02 is mapped as the USB 2 lane of the USB-C socket. That assignment still needs a physical port test.
+Physical tests confirmed the USB 2 port map, including HS02 for the USB-C socket. HS10 is the Bluetooth port.
+USB 3 (SuperSpeed) ports remain untested.
 
 CachyOS uses Limine on the Windows ESP. `Misc/BlessOverride` points to `\EFI\limine\limine_x64.efi`
 so OpenCore includes it in the picker.
+
+## Wi-Fi and sleep
+
+The installed driver is Arxusion's official Wi-Fi-only build for Sequoia,
+`AirportMtkWlan-Sequoia-WiFi-v2.4.7.zip` from [Arxusion/AirportMtkWlan](https://github.com/Arxusion/AirportMtkWlan).
+It connects over Wi-Fi 6 (802.11ax).
+
+| AirportMtkWlan build | Wake behavior | Boot arguments |
+|---|---|---|
+| 1.5.0 (nmx-intel) | The card stayed powered during sleep. The driver forced a firmware reload on wake, then failed to enable the card. | `-nvoff` disabled Wi-Fi. |
+| 2.4.7 (Arxusion) | Wi-Fi returned automatically in both tests. One included DarkWake. The other lasted 27 minutes. Bluetooth also returned in both. | `-mtkwlanoff` disables Wi-Fi. Wi-Fi stays on with `-nvoff`. |
+
+The installed profile in `tools/make_config.py` sets `-mtknobtsubsysreset -mtkbtportresetoff`.
+Without these flags, AirportMtkWlan 2.4.7 resets the Lite-On Bluetooth controller (`04ca:3802`).
+
+AirDrop does not work with the Wi-Fi-only package. It lacks AWDL. On 15.8.4, AirDrop would require
+switching Bluetooth to AirportMtkBtFw and adjusting the AirportMtkBtPatcher patterns.
+That setup was set aside because it is unstable.
 
 ## Bluetooth
 
@@ -85,8 +112,29 @@ It lists both names in NVRAM `Delete` and sets them as zero-filled `Data` in `Ad
 | `bluetoothInternalControllerInfo` | 14 zero bytes |
 | `bluetoothExternalDongleFailed` | 1 zero byte |
 
-With these settings, Bluetooth reports state `On` and chipset `THIRD_PARTY_DONGLE`.
+Bluetooth audio works. With these settings, Bluetooth reports state `On` and chipset `THIRD_PARTY_DONGLE`.
 The controller uses firmware `BT_RAM_CODE_MT7961_1_2_hdr.bin` and USB ID `04CA:3802`.
+
+## Internal microphone
+
+The internal microphone does not work with AppleALC (`alcid=11`). It is a digital microphone (DMIC)
+on the SOF DSP, outside the ALC245 HDA codec.
+
+| Linux measurement | Result |
+|---|---|
+| Audio hardware | Raptor Lake-P cAVS, PCI ID `8086:51CA`, subsystem `1025:171E`. HDA codec is ALC245. |
+| NHLT capture endpoint | One DMIC endpoint. Two channels at 48 kHz, 16 bit. |
+| Microphone array | Two subcardioid front-panel mics at −33 mm and +33 mm. |
+| PDM routing | `ts_group[0]=0xffffff10` maps mic A and mic B of PDM0. The blob also configures PDM1, which the channel map leaves unused. |
+| SOF capture | A test recording reached about −11 dBFS RMS on both channels with Dmic0 at full gain. At the default −47 dB gain, capture was nearly silent. |
+
+LatSOFAudio 1.1.29 from Thatisjigen's LatSOF-Audio (branch `acer/current`) is installed in
+`/Library/Extensions`. It expects two DMICs on PDM0. After each wake, the local `latsof-wake`
+LaunchDaemon restarts the DSP. It writes `auto=0` to the `kern.latsof_lab` sysctl, waits, then writes
+`auto=1`. A recording after wake still needs confirmation.
+
+Only the USB stick sets `latsof_auto=0` for testing. The boot argument `-latsofoff` disables the kext.
+Neither argument is in `tools/make_config.py`.
 
 ## Brightness
 
@@ -100,15 +148,20 @@ See [b00t0x/WhateverXe#211](https://github.com/b00t0x/WhateverXe/issues/211) and
 
 | Item | Result |
 |---|---|
-| Sequoia and internal panel | Installed. Reaches the desktop with Intel UHD acceleration through WhateverXe. |
+| Sequoia and internal panel | 15.8.4 installed. Reaches the desktop with Intel UHD acceleration through WhateverXe. |
 | OpenCore | Still boots from the USB stick. |
-| Hybrid graphics | Confirmed. Intel UHD reports Metal 2. The headless RTX 3050 reports Metal 3. |
-| Wi-Fi | Works. |
-| Sleep | Previously disabled with `pmset disablesleep 1`. Slept and woke successfully in one 10-second test. Longer sleep untested. |
-| Bluetooth | Turns on with SimpleMtkBtFw 1.1.0, SimpleMtkBtPatcher, BlueToolFixup and the NVRAM settings above. Bluetooth audio untested. |
+| Hybrid graphics | Confirmed. Intel UHD (Metal 2) scores zero in three Geekbench GPU tests. The headless RTX 3050 (Metal 3) scored 45,627 in Geekbench 7 GPU Metal. |
+| HDMI | RTX port. No framebuffer at boot without a monitor. Boot with a monitor connected untested. |
+| Wi-Fi | Wi-Fi 6 with AirportMtkWlan 2.4.7. Reconnected automatically after 2 of 2 sleeps. |
+| AirDrop | Unavailable. The Wi-Fi-only build lacks AWDL. |
+| Sleep | Previously disabled with `pmset disablesleep 1`. Slept and woke successfully in one 10-second test. Wi-Fi and Bluetooth returned after two more sleeps, one with DarkWake and one lasting 27 minutes. |
+| Bluetooth | Turns on with SimpleMtkBtFw 1.1.0, SimpleMtkBtPatcher, BlueToolFixup and the NVRAM settings above. Bluetooth audio works. |
+| Webcam | Works. |
+| Internal microphone | Does not work with AppleALC. LatSOFAudio 1.1.29 installed. The DSP restarts after wake. Recording after wake remains unverified. |
 | Internal speakers | Work. |
 | Ethernet | RTL8111 works. |
-| Brightness | SSDT-PNLF and BrightnessKeys configured. Untested. |
+| Brightness | Works with SSDT-PNLF (`_UID` 19 / `0x13`) and BrightnessKeys. |
+| Fn keys | Work. |
 | CPU topology | CpuTopologyRebuild and its HT kernel patch enabled in the installed stage. Result unverified. |
-| USB | HS10 confirmed for Bluetooth. HS02 as USB-C still needs a physical test. |
+| USB | USB 2 map confirmed, including HS02 for USB-C and HS10 for Bluetooth. USB 3 (SuperSpeed) ports untested. |
 | CPU name | Tested `revpatch=cpuname`. The patch loaded, but About This Mac still showed “Unknown”. Removed the patch. |

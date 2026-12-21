@@ -32,12 +32,26 @@ mkdir -p "$(dirname "$NM")"
 [ -d "$NM/.git" ] || git clone -q https://github.com/nullmoth/nvidia-macos-driver "$NM"
 git -C "$NM" fetch -q --tags || true
 
-# 3. Wi-Fi.
-if [ -d /Library/Extensions/AirportMtkWlan.kext ]; then
-  step "Wi-Fi já instalado"
+# 3. Wi-Fi: Arxusion's official AirportMtkWlan 2.4.7, Sequoia Wi-Fi-only build, not nmx-intel's 1.5.0 build
+# (1.5.0 forced a firmware reload on wake and the Wi-Fi stayed down; 2.4.7 came back alone in 2 of 2 sleeps).
+# Needs -mtknobtsubsysreset -mtkbtportresetoff in the boot-args (tools/make_config.py, installed stage).
+# The kext goes where nmx-intel's install.sh looks for it, so its AuxKC rebuild and checks are reused.
+WIFI_VER=2.4.7
+WIFI_ZIP=AirportMtkWlan-Sequoia-WiFi-v$WIFI_VER.zip
+WIFI_SHA=1e1db1d60b64ffafa299ec0808eda4a0066258119fedff1eb30c8ac08df7c086   # digest published on GitHub
+WIFI_OUT=$HOME/nmx-build/wifi5/out
+installed_wifi=$(defaults read /Library/Extensions/AirportMtkWlan.kext/Contents/Info CFBundleShortVersionString 2>/dev/null || true)
+if [ "$installed_wifi" = "$WIFI_VER" ]; then
+  step "Wi-Fi $WIFI_VER já instalado"
 else
-  step "compilando o Wi-Fi (AirportMtkWlan)"
-  bash "$NMX/tools/wifi/build-airport.sh"
+  step "baixando o Wi-Fi (AirportMtkWlan $WIFI_VER)${installed_wifi:+, no lugar da $installed_wifi}"
+  T=$(mktemp -d)
+  curl -sfL -o "$T/$WIFI_ZIP" "https://github.com/Arxusion/AirportMtkWlan/releases/download/v$WIFI_VER/$WIFI_ZIP" \
+    || die "não consegui baixar $WIFI_ZIP"
+  [ "$(shasum -a 256 "$T/$WIFI_ZIP" | cut -d' ' -f1)" = "$WIFI_SHA" ] || die "SHA-256 de $WIFI_ZIP não confere"
+  ditto -x -k "$T/$WIFI_ZIP" "$T/x"
+  [ -f "$T/x/AirportMtkWlan.kext/Contents/MacOS/AirportMtkWlan" ] || die "$WIFI_ZIP sem AirportMtkWlan.kext"
+  mkdir -p "$WIFI_OUT" && rm -rf "$WIFI_OUT/AirportMtkWlan.kext" && ditto "$T/x/AirportMtkWlan.kext" "$WIFI_OUT/AirportMtkWlan.kext"
   step "instalando o Wi-Fi"
   sudo bash "$NMX/tools/wifi/install.sh" airport
   printf '\nWi-Fi instalado. Reinicie e rode o script de novo.\n'

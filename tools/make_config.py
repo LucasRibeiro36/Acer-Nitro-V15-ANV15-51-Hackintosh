@@ -74,13 +74,17 @@ BOOT_ARGS = [
 # Installed stage: the hybrid (Intel UHD draws the desktop through WhateverXe, the RTX renders chosen apps).
 # -v goes: the verbose console writes where Apple's TGL accelerator keeps its rings (nmx-intel pitfalls).
 # cpuname goes: it crashed System Settings and system_profiler on the WhateverXe route (nmx-intel XE-13).
-# No -nvoff: AirportMtkWlan honours it too and the Wi-Fi goes away.
+# No -nvoff: AirportMtkWlan 1.5.0 honoured it too and the Wi-Fi went away (2.4.7 uses -mtkwlanoff instead).
 INSTALLED_DROP = {"-v"}
 INSTALLED_SWAP = {"revpatch=sbvmm,cpuname": "revpatch=sbvmm"}
 INSTALLED_ARGS = [
     "-nmintelfboff",         # NMIntelFB goes black on nullmoth 2.9+; Apple's TGL framebuffer owns the panel
     "-allow3d", "-disablegfxfirmware",   # required by WhateverXe
     "nvaccel=1",             # NVAccel starts, finds no NVIDIA head and goes headless
+    # AirportMtkWlan 2.4.7 (Arxusion, Sequoia Wi-Fi only) resets the Bluetooth side of the card at start and
+    # again from a delayed thread that only knows MediaTek/AzureWave BT IDs. This unit's BT is Lite-On 04ca:3802,
+    # so both resets stay off. 1.5.0 ignores these.
+    "-mtknobtsubsysreset", "-mtkbtportresetoff",
 ]
 NULLMOTH_ARGS = ["-nvkmsnosmooth", "amfi_get_out_of_my_way=0x1", "amfi=0x80", "ipc_control_port_options=0"]  # 1401
 
