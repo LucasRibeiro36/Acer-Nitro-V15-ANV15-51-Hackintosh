@@ -1,53 +1,74 @@
-# Acer Nitro V 15 (ANV15-51) — macOS Sequoia
+# Acer Nitro V 15 (ANV15-51) — macOS Sequoia 15.8.4
 
-> **Fork note.** LucasRibeiro36 forked this EFI from [kitsuneislife](https://github.com/kitsuneislife/Acer-Nitro-V15-ANV15-51-Hackintosh).
-> The graphics, status and Wi-Fi reports below describe the upstream unit. Its NMIntelFB route fails with nullmoth 2.9+.
-> On this unit, WhateverXe accelerates the Intel UHD desktop. See [this unit's setup and status](docs/this-unit.md).
+LucasRibeiro36's unit runs Sequoia 15.8.4 with hybrid graphics. Intel UHD draws the desktop with WhateverXe.
+The headless RTX 3050 renders selected apps with nullmoth 3.4.1.
 
-Bare-metal OpenCore EFI for the Acer Nitro V 15 ANV15-51 (i5-13420H, RTX 3050 Laptop), running macOS 15.8.1 with a
-**hardware-accelerated desktop on the internal panel**.
+> This EFI is a fork of [kitsuneislife's EFI](https://github.com/kitsuneislife/Acer-Nitro-V15-ANV15-51-Hackintosh).
+> The upstream NMIntelFB route fails on this unit with nullmoth 2.9+. See [this unit's setup and test results](docs/this-unit.md).
 
-![Desktop](docs/img/desktop.png)
+![Desktop on the upstream unit](docs/img/desktop.png)
+
+*Upstream unit's desktop*
 
 ## How the graphics work
 
-The panel is wired only to the Intel iGPU (Raptor Lake, no macOS driver), and the laptop has no MUX. So the RTX 3050
-composites the whole desktop with Metal 3, using [nullmoth's NVIDIA driver](https://github.com/nullmoth/nvidia-macos-driver),
-and a custom framebuffer (NMIntelFB) shows each frame on the Intel-wired panel. Animations, transparency and video
-playback work, and it turns on by itself at boot. Details and patches: [nmx-intel](https://github.com/kitsuneislife/nmx-intel).
+Intel UHD drives the internal panel with Metal 2. To use the RTX 3050 for Metal 3, allow the app's worker process
+with [ondemand.sh](https://github.com/kitsuneislife/nmx-intel/blob/main/tools/hybrid/ondemand.sh). Then select the RTX in the app.
+HDMI is wired to the RTX. Booting with a monitor connected still needs a test.
 
 ## Status
 
-| | |
+| Item | Result |
 |---|---|
-| Graphics: accelerated desktop (RTX 3050, Metal 3) on the internal 1080p 144 Hz panel, automatic at boot | ✅ |
-| Brightness | ✅ |
-| CPU (4P+4E, power management) | ✅ |
-| Keyboard, touchpad (I2C) | ✅ |
-| Battery status | ✅ |
-| Ethernet (RTL8111) | ✅ |
-| Audio (ALC245) | ⚠️ speakers detected |
-| Wi-Fi (MT7921): native Wi-Fi menu, 5 GHz, ~37 Mbit/s up and down | ✅ |
-| Sleep | ❌ S3 resets the Intel display engine and the panel is not relit after wake; sleep is disabled |
-| Bluetooth | ⏳ not tested yet |
+| Hybrid graphics | ✅ Intel UHD drives the desktop. The headless RTX scored 45,627 in Geekbench 7 GPU Metal. |
+| Brightness | ✅ Works with SSDT-PNLF and BrightnessKeys. |
+| Fn keys | ✅ Working. |
+| Keyboard and touchpad | ⏳ No test result recorded for this unit. |
+| Battery status | ⏳ No test result recorded for this unit. |
+| Ethernet | ✅ RTL8111 works. |
+| Wi-Fi 6 | ✅ Reconnected automatically after both wake tests. |
+| Bluetooth | ✅ Audio works. Bluetooth also returned after both wake tests. |
+| Webcam | ✅ Working. |
+| Internal speakers | ✅ Working. |
+| Internal microphone | ⚠️ LatSOFAudio installed. Recording after wake still needs a test. |
+| Sleep | ✅ Sleep and wake worked, including a 27-minute sleep. |
+| USB | ✅ USB 2 port map confirmed. ⏳ USB 3 untested. |
+| HDMI | ⏳ Boot with a monitor connected is untested. |
+| AirDrop | ❌ The Wi-Fi-only build lacks AWDL. |
+| OpenCore | ✅ Boots from USB. |
+| CPU topology | ⏳ CpuTopologyRebuild and the HT patch are enabled. The result is unverified. |
+| CPU name | ❌ About This Mac showed “Unknown” with the name patch. The installed profile omits it. |
 
 ## Drivers
 
-- **OpenCore** 1.0.8, SMBIOS `MacBookPro16,1`
-- **acidanthera:** Lilu, VirtualSMC (SMCProcessor, SMCBatteryManager), AppleALC, RestrictEvents, NVMeFix,
-  BrightnessKeys, VoodooPS2
-- **Input:** VoodooI2C + VoodooI2CHID
-- **Other:** ECEnabler, RealtekRTL8111, AMFIPass (from 1401 with `--nullmoth`)
-- **Graphics:** WhateverXe 0.9.0, AMFIAnchor 0.1.2 and AMFIAnchorInjector in the EFI. WhateverXe-Graphics 0.4.6
-  in macOS for the Intel panel. The hybrid setup uses nullmoth's NVIDIA driver for selected apps.
-- **USB:** USBToolBox 1.2.0 with the generated UTBMap
-- **Wi-Fi:** AirportMtkWlan (see below), installed in `/Library/Extensions`
+OpenCore 1.0.8 loads OpenHfsPlus, OpenRuntime and ResetNvramEntry. The default SMBIOS is `MacBookPro16,1`.
+The [config generator](tools/make_config.py) sets the load order. The [source list](tools/sources.tsv) pins the downloads.
 
-`tools/build.sh` downloads pinned releases (SHA-256 checked, [tools/sources.tsv](tools/sources.tsv)), and
-`tools/make_config.py` writes `config.plist`. ACPI sources are in [acpi/](acpi/).
+| Stage | Drivers |
+|---|---|
+| Both | Lilu, VirtualSMC, SMCProcessor, SMCBatteryManager, ECEnabler, AppleALC, RestrictEvents, NVMeFix, RealtekRTL8111 and BrightnessKeys. |
+| Both (input) | VoodooPS2Controller with VoodooPS2Keyboard. VoodooI2C with VoodooGPIO, VoodooI2CServices, VoodooInput and VoodooI2CHID. |
+| Installed | WhateverXe, AMFIAnchor and AMFIAnchorInjector for Intel graphics. CpuTopologyRebuild for the hybrid CPU. |
+| Installed (Bluetooth and USB) | SimpleMtkBtFw, SimpleMtkBtPatcher and BlueToolFixup. USBToolBox applies the generated UTBMap. |
+| Installed with `--nullmoth` | AMFIPass from the EFI prepared by 1401. NullMothSafe adds the NVIDIA recovery entries. |
 
-The default build targets the installer. For the installed system, use your private SMBIOS JSON and the
-`EFI` directory prepared by the 1401 app. The build writes `build/EFI`.
+## Build and install
+
+On Linux, build the installer EFI with your private SMBIOS JSON. Each build writes to `build/EFI`.
+
+```sh
+tools/build.sh --stage installer --smbios /path/to/smbios.json
+```
+
+For the first macOS boot after installation, build with `--stage installed`. In macOS, mount the USB stick's EFI partition.
+Run the [post-install script](tools/macos-postinstall.sh) as your user. Follow its prompts to install the NVIDIA driver in 1401.
+Rerun the script after each requested reboot. Install the WhateverXe-Graphics package separately.
+
+```sh
+bash tools/macos-postinstall.sh
+```
+
+On Linux, rebuild the installed EFI with the EFI directory that 1401 updated.
 
 ```sh
 tools/build.sh --stage installed --smbios /path/to/smbios.json --nullmoth /path/to/1401/EFI
@@ -55,15 +76,11 @@ tools/build.sh --stage installed --smbios /path/to/smbios.json --nullmoth /path/
 
 ## Wi-Fi
 
-The MediaTek MT7921 (`14c3:7961`) runs on [flxxxxddd's AirportMtkWlan](https://github.com/flxxxxddd/SimpleMtkWlan)
-(v1.5.0, built for Sequoia's IO80211) with five patches from nmx-intel. The most important one fixes the upload:
-the driver sent every data frame at the lowest fixed rate with block ack off, so upload was stuck at ~5 Mbit/s. It
-now matches the download. The Wi-Fi menu, Keychain joins and 5 GHz VHT80 all work. It isn't part of the EFI. Build
-it from source and install it in `/Library/Extensions` with nmx-intel's
-[`tools/wifi/build-airport.sh`](https://github.com/kitsuneislife/nmx-intel/blob/main/tools/wifi/build-airport.sh) and
-`install.sh airport`. The only EFI requirement is `DisableIoMapper`, which this config already sets. Holding Space
-in OpenCore and picking "Start once without NVIDIA driver" (`-nvoff`) also keeps the Wi-Fi driver off the card.
-Details: [nmx-intel/docs/knowledge/wifi.md](https://github.com/kitsuneislife/nmx-intel/blob/main/docs/knowledge/wifi.md).
+The post-install script installs [Arxusion's official AirportMtkWlan 2.4.7](https://github.com/Arxusion/AirportMtkWlan)
+in `/Library/Extensions`. This is the Wi-Fi-only build for Sequoia. Version 1.5.0 failed to bring Wi-Fi back after wake.
+
+The installed profile already sets `-mtknobtsubsysreset -mtkbtportresetoff` to prevent resets of the Bluetooth controller.
+The config enables `DisableIoMapper`. Use `-mtkwlanoff` to disable Wi-Fi.
 
 ## Not included
 
@@ -71,8 +88,17 @@ No Apple software and no SMBIOS identifiers: generate your own serial, MLB, ROM 
 
 ## Credits
 
-[OpenCore](https://github.com/acidanthera/OpenCorePkg) and acidanthera, [nullmoth](https://github.com/nullmoth/nvidia-macos-driver),
-VoodooI2C, [flxxxxddd](https://github.com/flxxxxddd/SimpleMtkWlan) and the SimpleMtkWlan authors, [Dortania](https://dortania.github.io/). Research and education only; use at your own risk.
+- acidanthera for [OpenCore](https://github.com/acidanthera/OpenCorePkg) and kexts.
+- [nullmoth](https://github.com/nullmoth/nvidia-macos-driver) for the NVIDIA driver.
+- VoodooI2C for touchpad support.
+- [flxxxxddd](https://github.com/flxxxxddd/SimpleMtkWlan) and the SimpleMtkWlan authors.
+- [Dortania](https://dortania.github.io/) for the OpenCore guides.
+- b00t0x for [WhateverXe](https://github.com/b00t0x/WhateverXe) and [AMFIAnchor](https://github.com/b00t0x/AMFIAnchor).
+- Arxusion for [AirportMtkWlan 2.4.7](https://github.com/Arxusion/AirportMtkWlan).
+- Thatisjigen for [LatSOF-Audio](https://github.com/Thatisjigen/LatSOF-Audio).
+- kitsuneislife for [nmx-intel](https://github.com/kitsuneislife/nmx-intel) and the original EFI.
+
+Research and education only. Use at your own risk.
 
 <div align="center">
   <img src="claude.png" width="300" height="300">

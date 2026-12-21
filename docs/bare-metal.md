@@ -1,5 +1,7 @@
 # Bare metal research (Sequoia, no hardware swaps)
 
+> This is the upstream unit's record. See [this unit's status](this-unit.md) for the fork.
+
 This research was done in October 2026, before choosing the VM route. It covers what a classic
 OpenCore install on this laptop would mean.
 
