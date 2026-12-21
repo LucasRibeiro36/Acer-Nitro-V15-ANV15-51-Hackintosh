@@ -30,9 +30,9 @@ HDMI is wired to the RTX. Booting with a monitor connected still needs a test.
 | Bluetooth | ✅ Audio works. Bluetooth also returned after both wake tests. |
 | Webcam | ✅ Working. |
 | Internal speakers | ✅ Working. |
-| Internal microphone | ⚠️ LatSOFAudio installed. Recording after wake still needs a test. |
+| Internal microphone | ✅ LatSOFAudio, with the `latsof-wake` service restarting the DSP after wake. |
 | Sleep | ✅ Sleep and wake worked, including a 27-minute sleep. |
-| USB | ✅ USB 2 port map confirmed. ⏳ USB 3 untested. |
+| USB | ✅ Every port works with a keyboard, an iPhone and a mouse. SuperSpeed not measured with a USB 3 device. |
 | HDMI | ⏳ Boot with a monitor connected is untested. |
 | AirDrop | ❌ The Wi-Fi-only build lacks AWDL. |
 | OpenCore | ✅ Boots from USB. |

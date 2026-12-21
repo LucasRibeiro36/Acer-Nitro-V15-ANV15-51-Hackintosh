@@ -79,7 +79,7 @@ System Settings and `system_profiler` on the WhateverXe route.
 [build.sh](../tools/build.sh) generates UTBMap.kext from a port table recorded under Linux using ACPI
 `_UPC`, sysfs `connect_type` and USB 2/3 peer information. USBToolBox applies it in the installed stage.
 Physical tests confirmed the USB 2 port map, including HS02 for the USB-C socket. HS10 is the Bluetooth port.
-USB 3 (SuperSpeed) ports remain untested.
+Every port works with a keyboard, an iPhone and a mouse. SuperSpeed was not measured with a USB 3 device.
 
 CachyOS uses Limine on the Windows ESP. `Misc/BlessOverride` points to `\EFI\limine\limine_x64.efi`
 so OpenCore includes it in the picker.
@@ -131,7 +131,7 @@ on the SOF DSP, outside the ALC245 HDA codec.
 LatSOFAudio 1.1.29 from Thatisjigen's LatSOF-Audio (branch `acer/current`) is installed in
 `/Library/Extensions`. It expects two DMICs on PDM0. After each wake, the local `latsof-wake`
 LaunchDaemon restarts the DSP. It writes `auto=0` to the `kern.latsof_lab` sysctl, waits, then writes
-`auto=1`. A recording after wake still needs confirmation.
+`auto=1`. Recording works after wake with this service.
 
 Only the USB stick sets `latsof_auto=0` for testing. The boot argument `-latsofoff` disables the kext.
 Neither argument is in `tools/make_config.py`.
@@ -157,7 +157,7 @@ See [b00t0x/WhateverXe#211](https://github.com/b00t0x/WhateverXe/issues/211) and
 | Sleep | Previously disabled with `pmset disablesleep 1`. Slept and woke successfully in one 10-second test. Wi-Fi and Bluetooth returned after two more sleeps, one with DarkWake and one lasting 27 minutes. |
 | Bluetooth | Turns on with SimpleMtkBtFw 1.1.0, SimpleMtkBtPatcher, BlueToolFixup and the NVRAM settings above. Bluetooth audio works. |
 | Webcam | Works. |
-| Internal microphone | Does not work with AppleALC. LatSOFAudio 1.1.29 installed. The DSP restarts after wake. Recording after wake remains unverified. |
+| Internal microphone | Does not work with AppleALC. LatSOFAudio 1.1.29 installed. The `latsof-wake` service restarts the DSP after wake. Works, including after wake. |
 | Internal speakers | Work. |
 | Ethernet | RTL8111 works. |
 | Brightness | Works with SSDT-PNLF (`_UID` 19 / `0x13`) and BrightnessKeys. |
@@ -165,5 +165,5 @@ See [b00t0x/WhateverXe#211](https://github.com/b00t0x/WhateverXe/issues/211) and
 | Keyboard and touchpad | Work. |
 | Battery status | Works. |
 | CPU topology | CpuTopologyRebuild and its HT kernel patch enabled in the installed stage. Result unverified. |
-| USB | USB 2 map confirmed, including HS02 for USB-C and HS10 for Bluetooth. USB 3 (SuperSpeed) ports untested. |
+| USB | USB 2 map confirmed, including HS02 for USB-C and HS10 for Bluetooth. Every port works with a keyboard, an iPhone and a mouse. SuperSpeed not measured with a USB 3 device. |
 | CPU name | Tested `revpatch=cpuname`. The patch loaded, but About This Mac still showed “Unknown”. Removed the patch. |
