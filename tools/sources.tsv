@@ -14,4 +14,10 @@ ECEnabler-1.0.6-RELEASE.zip	https://github.com/1Revenger1/ECEnabler/releases/dow
 CpuTopologyRebuild-2.0.2-RELEASE.zip	https://github.com/b00t0x/CpuTopologyRebuild/releases/download/2.0.2/CpuTopologyRebuild-2.0.2-RELEASE.zip	c25d07464d2c9adf120dbf13a50321ff1bdb273290a5e82235eef4740db7b911
 RealtekRTL8111-V3.0.0.zip	https://github.com/Mieze/RTL8111_driver_for_OS_X/releases/download/v3.0.0/RealtekRTL8111-V3.0.0.zip	a0f2e64ac3c76e2d416ff88f35a197ce229e74ea78e968631a736a43b4d8231c
 USBToolBox-1.2.0-RELEASE.zip	https://github.com/USBToolBox/kext/releases/download/1.2.0/USBToolBox-1.2.0-RELEASE.zip	c315a3a5acfd496dd97d0d19b4fbd1d487103d2fd541c5651583d4c9cebcfe07
-SimpleMtkBtFw-1.0.0-RELEASE.zip	https://github.com/laobamac/SimpleMtkBtFw/releases/download/1.0.0/SimpleMtkBtFw-1.0.0-RELEASE.zip	b6afbe453db5827e7e2c8cdd045374f4fa6760f63e6ae26a3f322aa75dc84954
+# flxxxxddd's fork (same author as AirportMtkWlan): 1.1.0 is not released upstream.
+SimpleMtkBtFw-1.1.0-RELEASE.zip	https://github.com/flxxxxddd/SimpleMtkBtFw/releases/download/v1.1.0/SimpleMtkBtFw-1.1.0-RELEASE.zip	7e952dbff645ff719a1b66d117fbc21860eba5e6faf7000dff632fb096bd1af1
+BrcmPatchRAM-2.7.2-RELEASE.zip	https://github.com/acidanthera/BrcmPatchRAM/releases/download/2.7.2/BrcmPatchRAM-2.7.2-RELEASE.zip	e1c1c55347526d031a8ae2fdd1f52efa3019161e497fb38e1cfa809752f8af21
+WhateverXe-0.9.0-RELEASE.zip	https://github.com/b00t0x/WhateverXe/releases/download/0.9.0/WhateverXe-0.9.0-RELEASE.zip	cd360df8065b0a4a2ee360885f3b4eff20736e8a9a4dccc229e9bafc14c33e28
+AMFIAnchor-0.1.2-Release.zip	https://github.com/b00t0x/AMFIAnchor/releases/download/0.1.2/AMFIAnchor-0.1.2-Release.zip	7c4f416bf97e599cf9fe85347ad55a3c454e0eb9944a439a1b04ad16e8beb8bd
+# AMFIAnchorInjector.kext is a codeless kext kept in the repo's tree, not in a release: pinned by commit.
+AMFIAnchorInjector-a53eb2f-Info.plist	https://raw.githubusercontent.com/b00t0x/AMFIAnchor/a53eb2f4187ea7c83163ef68c21288d8fa1781f1/Injectors/AMFIAnchorInjector.kext/Contents/Info.plist	787000ebd869d2654d169098daa6e8dac646caf29b842695833f9d5847e2ec68

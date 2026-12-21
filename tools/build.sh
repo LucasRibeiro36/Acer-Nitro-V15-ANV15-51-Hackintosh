@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Build the OpenCore EFI folder for the Acer Nitro V 15 ANV15-51 from pinned upstream releases.
 #
-#   tools/build.sh [--release] [--stage installer|installed] [--smbios FILE]
+#   tools/build.sh [--release] [--stage installer|installed] [--smbios FILE] [--nullmoth EFI_DIR]
 #
 # Output: build/EFI (BOOT/BOOTx64.efi + OC/). The DEBUG build of OpenCore is the default while the
 # EFI is validated; --release switches to RELEASE. --smbios fills the serial numbers from a private
-# JSON file (never commit it). Downloads are cached in $EFI_CACHE (default: .cache/).
+# JSON file (never commit it). --nullmoth copies AMFIPass.kext and NullMothSafe.efi from an EFI the
+# 1401 app has set up (PolyForm Noncommercial, so not downloaded here). Downloads are cached in
+# $EFI_CACHE (default: .cache/).
 #
 # Needs: curl, unzip, sha256sum, iasl (acpica), python3.
 set -euo pipefail
@@ -16,12 +18,14 @@ OUT="$REPO/build"
 FLAVOR=DEBUG
 STAGE=installer
 SMBIOS=()
+NULLMOTH=
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) FLAVOR=RELEASE ;;
     --stage) STAGE="$2"; shift ;;
     --smbios) SMBIOS=(--smbios "$(realpath "$2")"); shift ;;
+    --nullmoth) NULLMOTH="$(realpath "$2")"; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -44,6 +48,7 @@ while IFS=$'\t' read -r name url sum; do
     mv "$CACHE/$name.partial" "$CACHE/$name"
   fi
   echo "$sum  $CACHE/$name" | sha256sum -c --quiet - || { echo "checksum mismatch: $name" >&2; exit 1; }
+  [[ "$name" == *.zip ]] || { cp "$CACHE/$name" "$WORK/"; continue; }
   mkdir -p "$WORK/${name%.zip}"
   unzip -q "$CACHE/$name" -d "$WORK/${name%.zip}"
   rm -rf "$WORK/${name%.zip}/__MACOSX"
@@ -87,8 +92,60 @@ cp -R "$WORK/VoodooI2C-2.9.1-RELEASE/VoodooI2C.kext" "$K/"
 cp -R "$WORK/VoodooI2C-2.9.1-RELEASE/VoodooI2CHID.kext" "$K/"
 cp -R "$WORK/RealtekRTL8111-V3.0.0/RealtekRTL8111-V3.0.0/Release/RealtekRTL8111.kext" "$K/"
 for x in SimpleMtkBtFw SimpleMtkBtPatcher; do
-  cp -R "$WORK/SimpleMtkBtFw-1.0.0-RELEASE/SimpleMtkBtFw-1.0.0-RELEASE/$x.kext" "$K/"
+  cp -R "$WORK/SimpleMtkBtFw-1.1.0-RELEASE/$x.kext" "$K/"
 done
+cp -R "$WORK/BrcmPatchRAM-2.7.2-RELEASE/BlueToolFixup.kext" "$K/"
+cp -R "$WORK/USBToolBox-1.2.0-RELEASE/USBToolBox.kext" "$K/"
+cp -R "$WORK/WhateverXe-0.9.0-RELEASE/WhateverXe.kext" "$K/"
+cp -R "$WORK/AMFIAnchor-0.1.2-Release/AMFIAnchor-0.1.2-Release/AMFIAnchor.kext" "$K/"
+mkdir -p "$K/AMFIAnchorInjector.kext/Contents"
+cp "$WORK/AMFIAnchorInjector-a53eb2f-Info.plist" "$K/AMFIAnchorInjector.kext/Contents/Info.plist"
+if [[ -n "$NULLMOTH" ]]; then
+  cp -R "$NULLMOTH/OC/Kexts/AMFIPass.kext" "$K/"
+  cp "$NULLMOTH/OC/Tools/NullMothSafe.efi" "$OUT/EFI/OC/Tools/"
+fi
+cp -R "$WORK/USBToolBox-1.2.0-RELEASE/UTBDefault.kext" "$K/UTBMap.kext"
+
+# USB map, read from Linux sysfs (connect_type = ACPI _UPC/_PLD, peer = USB2/USB3 pair of one socket).
+# Connector types: 3 = USB 3 Type-A, 9 = Type-C with switch, 255 = internal.
+python3 - "$K/UTBMap.kext/Contents/Info.plist" <<'EOF'
+import plistlib, sys
+PORTS = {
+    # PCH xHCI 8086:51ED (00:14.0)
+    "0:20:0": {
+        "HS01": (1, 3, "USB-A, USB 2 lane of SS01"),
+        "HS02": (2, 9, "USB-C, USB 2 lane (SuperSpeed is on the TCSS xHCI)"),
+        "HS03": (3, 3, "USB-A, USB 2 lane of SS02"),
+        "HS05": (5, 3, "USB-A, USB 2 lane of SS03"),
+        "HS06": (6, 255, "webcam 0408:403A"),
+        "HS08": (8, 255, "internal, hardwired in ACPI, nothing seen on it"),
+        "HS10": (10, 255, "Bluetooth MT7921 04CA:3802"),
+        "SS01": (13, 3, "USB-A"),
+        "SS02": (14, 3, "USB-A"),
+        "SS03": (15, 3, "USB-A"),
+    },
+    # TCSS xHCI 8086:A71E (00:0d.0)
+    "0:13:0": {
+        "SS01": (2, 9, "USB-C, SuperSpeed lanes"),
+    },
+}
+path = sys.argv[1]
+with open(path, "rb") as f:
+    p = plistlib.load(f)
+template = p["IOKitPersonalities"].pop("XHC1")
+template.pop("IOPCIClassMatch")
+for pci, ports in PORTS.items():
+    pers = dict(template)
+    pers["IOPropertyMatch"] = {"pcidebug": pci}
+    pers["IOProviderMergeProperties"] = {
+        "port-count": max(a for a, _, _ in ports.values()).to_bytes(4, "little"),
+        "ports": {n: {"port": a.to_bytes(4, "little"), "UsbConnector": t, "Comment": c}
+                  for n, (a, t, c) in ports.items()},
+    }
+    p["IOKitPersonalities"][pci] = pers
+with open(path, "wb") as f:
+    plistlib.dump(p, f)
+EOF
 
 # VoodooI2C 2.9.1 does not match the Alder/Raptor Lake PCH I2C controller (8086:51E8).
 # Add it to the Lake controller personality, as Alder Lake laptop EFIs do.
