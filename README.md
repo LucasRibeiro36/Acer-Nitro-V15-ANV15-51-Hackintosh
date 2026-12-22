@@ -53,9 +53,11 @@ What it does on this unit (Sequoia 15.8.4, tested):
   1. Firmware: `GDDV` (only if `IDPF` is not 0x55) and `WMBH 0x16` mode 1, 2 s, mode 4 → PL1 55 W (tau 56 s),
      PL2 115 W in MSR 0x610 and in MMIO.
   2. macOS: XCPM keeps asking for a low `desired` and EPP 128; a 1 s timer re-applies `desired`=0 and EPP=0 in 0x774
-     on every core it rewrote (min and max untouched).
+     on every core it rewrote. On P-cores it also raises `max` to 58 (≈ 4.6 GHz, capped by 0x771): XCPM's 46 counts
+     100 MHz units, but a P-core unit is ~78.7 MHz, so 46 meant ~3.6 GHz.
 - **Automation**, on AC only: at boot (+20 s), at wake (+3 s) and when the cable is plugged in (+3 s, EC +0x40 bit 0).
-  Result: 35–39 W sustained under load, against ~25 W before, without unplugging and replugging the cable.
+  Result: 35–39 W sustained under load, against ~25 W before, without unplugging and replugging the cable. With the
+  P-core scaling: 4.5 GHz on the P-cores with 1 or 12 busy threads, 43–45 W for ~15 s on all 12 threads (~76 °C).
 - **Log**: `sysctl -n kern.acernitro.log` keeps the last 24 messages (kexts injected by OpenCore often miss `dmesg`).
 
 How to turn each part off:
@@ -64,12 +66,12 @@ How to turn each part off:
 |---|---|---|
 | Automation (boot, wake, cable) | `sysctl -w kern.acernitro.autoperf=0` | `-acernitroautooff` |
 | HWP re-apply (part 2) | `sysctl -w kern.acernitro.hwpboost=0` (restores the saved values) | `-acernitrohwpoff` |
+| P-core `max` 58 | `sysctl -w kern.acernitro.pscale=0` | `-acernitropscaleoff` |
 | `GDDV` | — | `-acernitrogddvoff` |
 | Every control sysctl (sensors stay) | — | `-acernitroperfoff` |
 | The whole kext | — | `-acernitrooff` |
 
-Open: P-core HWP unit scaling (macOS asks for 46 = ~3.6 GHz on P-cores; max 58 would reach the 4.6 GHz turbo), the
-`AcerNitroMenu` app, and the exact cause of an old failure to start on battery. Notes and the test log:
+Open: the `AcerNitroMenu` app, and the exact cause of an old failure to start on battery. Notes and the test log:
 [docs/acer-manager](docs/acer-manager) (start with [TESTE-MAC.md](docs/acer-manager/TESTE-MAC.md) and
 [PL1-MACOS.md](docs/acer-manager/PL1-MACOS.md)). Ideas taken from NitroSense-macOS (GPL-3.0) and HybridPM are cited
 there as references; no code was copied.

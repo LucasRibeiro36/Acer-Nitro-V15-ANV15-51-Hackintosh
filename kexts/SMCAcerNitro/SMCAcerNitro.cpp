@@ -46,6 +46,8 @@ static int ecDumpHandler SYSCTL_HANDLER_ARGS;
 static int hwpBoostHandler SYSCTL_HANDLER_ARGS;
 static int hwpMsHandler SYSCTL_HANDLER_ARGS;
 static int hwpCountHandler SYSCTL_HANDLER_ARGS;
+static int pscaleHandler SYSCTL_HANDLER_ARGS;
+static bool gPscale;  // guarded by acpiLock; set at start unless -acernitropscaleoff
 static bool hwpRun(int command, uint64_t *count);
 // Last kLogLines messages, also sent to IOLog: OpenCore-injected kexts often miss dmesg/log show (kern.acernitro.log).
 static constexpr unsigned kLogLines = 24, kLogWidth = 160;
@@ -111,6 +113,8 @@ SYSCTL_PROC(_kern_acernitro, OID_AUTO, pl1_msr_raw, CTLTYPE_QUAD | CTLFLAG_RD | 
     nullptr, 2, tauHandler, "Q", "MSR 0x610 raw");
 SYSCTL_PROC(_kern_acernitro, OID_AUTO, pl1_mmio_raw, CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED,
     nullptr, 3, tauHandler, "Q", "MMIO 0x59A0/0x59A4 raw");
+SYSCTL_PROC(_kern_acernitro, OID_AUTO, pscale, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED,
+    nullptr, 0, pscaleHandler, "I", "1: hwpboost also raises the P-core HWP max to 58 (capped by 0x771); 0: off");
 SYSCTL_PROC(_kern_acernitro, OID_AUTO, autoperf, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED,
     nullptr, 0, autoPerfHandler, "I", "1: on AC, boot (+20 s) and wake run GDDV/mode 1/mode 4/hwpboost; 0: off");
 ACER_CTL(mode, C_MODE, "Profile: 0 quiet, 1 balanced, 4 performance");
@@ -157,7 +161,7 @@ SYSCTL_PROC(_kern_acernitro, OID_AUTO, cpu_msrs, CTLTYPE_STRING | CTLFLAG_RD | C
 SYSCTL_PROC(_kern_acernitro, OID_AUTO, ec_dump, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
     nullptr, 0, ecDumpHandler, "A", "EC window 0xFE708500, 256 bytes hex, read-only");
 ACER_LIMIT(battery_state, BATTERY_STATE, "EC battery state: 0 idle/absent, 1 discharging, 2 charging");
-static sysctl_oid *const controlOids[] {&sysctl__kern_acernitro_autoperf, &sysctl__kern_acernitro_hwpboost, &sysctl__kern_acernitro_hwpboost_ms, &sysctl__kern_acernitro_acpulse, &sysctl__kern_acernitro_gddv, &sysctl__kern_acernitro_perf, &sysctl__kern_acernitro_mode,
+static sysctl_oid *const controlOids[] {&sysctl__kern_acernitro_pscale, &sysctl__kern_acernitro_autoperf, &sysctl__kern_acernitro_hwpboost, &sysctl__kern_acernitro_hwpboost_ms, &sysctl__kern_acernitro_acpulse, &sysctl__kern_acernitro_gddv, &sysctl__kern_acernitro_perf, &sysctl__kern_acernitro_mode,
     &sysctl__kern_acernitro_fan, &sysctl__kern_acernitro_fan_cpu, &sysctl__kern_acernitro_fan_gpu,
     &sysctl__kern_acernitro_battlimit,
     &sysctl__kern_acernitro_usbcharge, &sysctl__kern_acernitro_kbtimeout};
@@ -270,6 +274,7 @@ class EXPORT SMCAcerNitro : public IOService {
     friend int gddvLocked(SMCAcerNitro *self);
     friend int autoPerfHandler SYSCTL_HANDLER_ARGS;
     friend int tauHandler SYSCTL_HANDLER_ARGS;
+    friend int pscaleHandler SYSCTL_HANDLER_ARGS;
     IOTimerEventSource *autoTimer {};
     bool autoPerf {};      // guarded by acpiLock; false with -acernitroautooff
     int autoStep {};       // 1: GDDV if needed + mode 1; 2: mode 4 + hwpboost + report
@@ -640,6 +645,7 @@ public:
                 perfRegistered = true;
                 IOLockLock(acpiLock);
                 autoPerf = !checkKernelArgument("-acernitroautooff");
+                gPscale = !checkKernelArgument("-acernitropscaleoff");
                 if (autoPerf) autoSchedule(20000, "boot");
                 IOLockUnlock(acpiLock);
             }
@@ -1054,7 +1060,7 @@ static int ecDumpHandler SYSCTL_HANDLER_ARGS {
 namespace {
 uint64_t hwpSaved[kMaxCpus];
 bool hwpSavedValid[kMaxCpus];
-struct HwpOp { int command; uint64_t *count; int touched; };
+struct HwpOp { int command; uint64_t *count; int touched; bool pscale; };
 
 void hwpApply(void *arg) {
     auto op = static_cast<HwpOp *>(arg);
@@ -1066,8 +1072,20 @@ void hwpApply(void *arg) {
     uint64_t old = (static_cast<uint64_t>(hi) << 32) | lo, value;
     if (op->command == 1) {
         if (!hwpSavedValid[cpu]) { hwpSaved[cpu] = old; hwpSavedValid[cpu] = true; }
-        if (!(old & 0xFFFF0000ULL)) { __atomic_fetch_add(&op->touched, 1, __ATOMIC_RELAXED); return; }
         value = old & ~0xFFFF0000ULL;
+        // P-cores (CPUID.1A type 0x40) count ~78.7 MHz per HWP unit; XCPM writes max 46 thinking 100 MHz (~3.6 GHz).
+        // Raise max (15:8) to 58 (~4.6 GHz), never above the core's highest performance (0x771 bits 7:0).
+        if (op->pscale) {
+            uint32_t a = 0x1A, b, c = 0, d;
+            asm volatile("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
+            uint32_t capLo, capHi;
+            if ((a >> 24) == 0x40 && !rdmsr_carefully(0x771, &capLo, &capHi)) {
+                uint64_t target = capLo & 0xFF;
+                if (target > 58) target = 58;
+                if (((value >> 8) & 0xFF) < target) value = (value & ~0xFF00ULL) | (target << 8);
+            }
+        }
+        if (value == old) { __atomic_fetch_add(&op->touched, 1, __ATOMIC_RELAXED); return; }
         if (op->count) __atomic_fetch_add(op->count, 1, __ATOMIC_RELAXED);
     } else {
         if (!hwpSavedValid[cpu]) return;
@@ -1081,7 +1099,7 @@ void hwpApply(void *arg) {
 
 // Caller holds acpiLock. Returns true if at least one core has HWP on.
 static bool hwpRun(int command, uint64_t *count) {
-    HwpOp op {command, count, 0};
+    HwpOp op {command, count, 0, gPscale};
     mp_rendezvous_no_intrs(hwpApply, &op);
     return op.touched > 0;
 }
@@ -1188,4 +1206,18 @@ static int tauHandler SYSCTL_HANDLER_ARGS {
     if ((oidp->oid_kind & CTLTYPE) == CTLTYPE_QUAD) return SYSCTL_OUT(req, &value, sizeof(value));
     int scalar = static_cast<int>(value);
     return sysctl_handle_int(oidp, &scalar, 0, req);
+}
+
+static int pscaleHandler SYSCTL_HANDLER_ARGS {
+    auto self = static_cast<SMCAcerNitro *>(arg1);
+    IOLockLock(self->acpiLock);
+    int value = gPscale;
+    int error = sysctl_handle_int(oidp, &value, 0, req);
+    if (!error && req->newptr) {
+        if (checkKernelArgument("-acernitropscaleoff")) error = EPERM;
+        else if (value != 0 && value != 1) error = EINVAL;
+        else gPscale = value;  // takes effect on the next hwpboost tick; 0 leaves max to XCPM's next write
+    }
+    IOLockUnlock(self->acpiLock);
+    return error;
 }

@@ -18,7 +18,7 @@ Todas as chaves são somente leitura. O máximo observado no Linux foi de aproxi
 
 O dump do SMBIOS usado nesta EFI, `src/VirtualSMC/Docs/SMCDumps/MacBookPro16,1.txt:402,407–408,414,419–420`, registra as seis chaves de RPM como `flt ` de quatro bytes. Por exemplo, o mínimo original `0080E544` representa 1836 RPM em IEEE 754 little-endian. O SDK preserva os bits do float em `VirtualSMCSDK/kern_vsmcapi.hpp:213–215,322–324`. Na mesma árvore, `Docs/SMCSensorKeys.txt:8–9` lista o identificador hexadecimal de fpe2, e `Sensors/SMCSuperIO/ITEDevice.cpp:310,320,323` e `Sensors/SMCDellSensors/SMCDellSensors.cpp:50–52` escolhem fpe2 diretamente. Nesses registros de ventoinha, o tipo é definido pelo plugin.
 
-A primeira amostra precisa ter ambas as rotações entre 0 e 10000 RPM e ambas as temperaturas entre 0 e 110 °C. Se falhar, o serviço encerra a inicialização. Depois disso, o timer lê os sensores a cada segundo. Cada campo inválido conserva seu último valor válido. O timer para na suspensão e volta a funcionar ao acordar. As consultas SMC leem os valores em cache.
+Valores válidos: rotações de 0 a 10000 RPM e temperaturas de 0 a 110 °C. Uma primeira amostra fora da faixa vai para o log e é ignorada; o serviço sobe assim mesmo. Depois disso, o timer lê os sensores a cada segundo. Cada campo inválido conserva seu último valor válido. O timer para na suspensão e volta a funcionar ao acordar. As consultas SMC leem os valores em cache.
 
 TG0P consta como temperatura de proximidade da GPU em VirtualSMC/Docs/SMCSensorKeys.txt. Aqui ela representa a leitura GTMP do EC. A versão local de SMCProcessor não registra essa key. O SMCProcessor fornece as demais leituras de CPU.
 
@@ -52,7 +52,7 @@ O código novo usa BSD-3-Clause. LICENSE.txt inclui o aviso do VirtualSMC. Lilu,
 
 ## Controles (`kern.acernitro.*`)
 
-Só root escreve. O kext não age sozinho. Valor inválido devolve `EINVAL`. Cada escrita vai para o log com o prefixo `acernitro` (método, entrada, retorno do firmware). As chamadas usam `\_SB.PC00.WMID`, com o mesmo buffer de 8 bytes (u64 little-endian) do Linuwu Sense. Uma trava serializa todas as chamadas ACPI.
+Só root escreve. Fora da automação descrita em "Modo de desempenho automático", o kext não age sozinho. Valor inválido devolve `EINVAL`. Cada escrita vai para o log com o prefixo `acernitro` (método, entrada, retorno do firmware). As chamadas usam `\_SB.PC00.WMID`, com o mesmo buffer de 8 bytes (u64 little-endian) do Linuwu Sense. Uma trava serializa todas as chamadas ACPI.
 
 | Sysctl | Valores | Chamada ao firmware | Leitura |
 | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ Psys e PL4 usam a unidade de potência do MSR 0x606 [3:0], em múltiplos de 2 el
 | Nó em `kern.acernitro` | Comportamento |
 |---|---|
 | `idpf`, `caum` | Leitura de um byte sem sinal em EMBX+0xD2 e +0xD1, respectivamente. O mapa de 256 bytes em 0xFE708A00 usa somente leitura sem cache. −1 indica mapa indisponível ou serviço suspenso. |
-| `gddv` | Ler devolve 0. Cada escrita de 1 por root avalia uma vez `\_SB.IETM.GDDV()` sob a trava ACPI. Outros valores retornam EINVAL. Não há chamada no boot ou no wake. |
+| `gddv` | Ler devolve 0. Cada escrita de 1 por root avalia uma vez `\_SB.IETM.GDDV()` sob a trava ACPI. Outros valores retornam EINVAL. A automação (abaixo) também chama, só se IDPF não for 0x55. |
 | `-acernitrogddvoff` | Boot-arg que recusa a escrita em `gddv` com EPERM. As leituras e os demais controles continuam disponíveis. O boot-arg global `-acernitroperfoff` continua desativando toda a árvore. |
 
 GDDV muda a política de ventilação do firmware. Seleciona ODV0 e FANT conforme CAUM, envia EC6E(0x83) e grava IDPF=0x55. Não grava CAUM no AML desse método. O kext só lê EMBX. A busca no IOACPIPlane confere nome e UID IETM e aceita os HIDs INTC10A0 e INTC1041. Sem o dispositivo, a escrita retorna ENOENT e registra a falha. Sem EMBX ou durante suspensão, retorna EIO antes de chamar o método. Ver `acpi/SSDT1.dsl:158`, `:329`, `:2440` e `acpi/DSDT.dsl:28331`, `:28420`.
@@ -145,3 +145,29 @@ GDDV muda a política de ventilação do firmware. Seleciona ODV0 e FANT conform
 | Diferente de 0 | Demais valores exceto 1, 2 e 3 | Qualquer | 0x49C (1180) | `acpi/SSDT1.dsl:3921`, `:4078` |
 
 IOLog registra IDPF e CAUM em decimal e PL1 MMIO em W antes e depois da chamada. O segundo registro inclui o IOReturn, a classe e a contagem do pacote (−1 se não for um array). Espera-se rc=0, OSArray e count=1. O kext libera o objeto sem acessar o Buffer. Falha na avaliação retorna EIO. Formato inesperado retorna EPROTO. Os efeitos do firmware podem já ter ocorrido mesmo se a escrita sysctl reportar erro.
+
+## Modo de desempenho automático
+
+Duas partes, as duas necessárias (detalhes em `docs/acer-manager/PL1-MACOS.md` e `XCPM.md`):
+
+1. **Firmware:** `GDDV` (só se IDPF ≠ 0x55), `mode=1`, 2 s, `mode=4` → PL1 55 W (tau 56 s) e PL2 115 W no MSR 0x610 e no MMIO.
+2. **macOS:** o XCPM pede `desired` baixo e EPP 128 e reescreve o 0x774 a cada ~4 s. Um timer (1 s) reaplica
+   `desired`=0 e EPP=0 em cada núcleo reescrito; nos P-cores também sobe o `max` para 58 (≈ 4,6 GHz), limitado ao
+   highest do 0x771. Mínimo intacto. É a única escrita em MSR do kext.
+
+A automação roda só na tomada: no boot (+20 s), no wake (+3 s) e ao conectar o cabo (+3 s, bit 0 do EC +0x40, lido
+pelo timer de 1 s). Na bateria registra `on battery, skipped`.
+
+| Nó em `kern.acernitro` | Valores | Desligar desde o boot |
+|---|---|---|
+| `autoperf` | 1 (padrão) / 0: automação no boot, wake e cabo | `-acernitroautooff` |
+| `hwpboost` | 1 / 0: timer do 0x774; 0 para e restaura os valores guardados | `-acernitrohwpoff` |
+| `hwpboost_ms` | 250–10000 ms (padrão 1000) | — |
+| `hwpboost_count` | leitura: núcleos reescritos desde o boot | — |
+| `pscale` | 1 (padrão) / 0: `max` 58 nos P-cores | `-acernitropscaleoff` |
+| `log` | leitura: últimas 24 mensagens, com segundos desde o boot | — |
+| `pl1_msr_raw`, `pl1_mmio_raw`, `pl1_msr_tau_ms`, `pl1_mmio_tau_ms` | leitura | — |
+| `cpu_msrs`, `ec_dump` | leitura: MSRs por núcleo e a janela do EC | — |
+
+Resultado neste notebook (Sequoia 15.8.4, na tomada): 35–39 W sustentados com o `hwpboost` (antes ~25 W); com o
+`pscale`, P-cores a 4,5 GHz com 1 ou 12 núcleos ocupados e 43–45 W por ~15 s com os 12 threads.

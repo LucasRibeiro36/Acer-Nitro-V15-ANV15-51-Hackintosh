@@ -127,3 +127,9 @@ Riscos: mais potência e calor em picos de um núcleo; o XCPM reescreve o `max` 
 
 Timer no kext reaplicando `desired`=0/EPP=0 no 0x774 (o XCPM reescreve a cada ~4 s; 46 reescritas em 3 min),
 mais `GDDV`/`mode` para o PL1. Automático no boot (+20 s) e no wake (+3 s), na tomada. Mesmo princípio do HybridPM.
+
+## Escala dos P-cores (Etapa 16, aprovada)
+
+O mesmo timer do `hwpboost` sobe o `max` do 0x774 dos P-cores (CPUID.1A tipo 0x40) para 58, limitado ao highest
+do 0x771 (59); os E-cores ficam em 34. Resultado: P-cores a 4,5 GHz com 1 ou com 12 núcleos ocupados (antes 3,6 GHz),
+43–45 W por ~15 s com os 12 threads, pacote ~76 °C. `kern.acernitro.pscale` (1/0) e `-acernitropscaleoff`.

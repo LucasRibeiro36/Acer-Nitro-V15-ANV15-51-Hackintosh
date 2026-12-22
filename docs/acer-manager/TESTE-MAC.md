@@ -518,3 +518,30 @@ Teste:
 2. Conecte o cabo, espere 10 s, leia o log: `AC plugged in` e `autoperf ac: … hwpboost=1`.
 3. Carga `yes` x12 e `sudo powermetrics --samplers cpu_power -i 10000 -n 6 | grep 'Intel energy'` → ~35 W.
 4. Se o passo 1 ainda der `unknown oid` em tudo, rode `sysctl -n kern.acernitro.log` mesmo assim e mande a saída.
+
+---
+
+# Etapa 16: escala dos P-cores (EFI-pendrive-pscale-2026-12-22)
+
+- `kern.acernitro.pscale` (1 padrão, 0 desliga; `-acernitropscaleoff` desliga desde o boot). Com o `hwpboost`
+  ligado, nos P-cores (CPUID.1A tipo 0x40) o `max` do 0x774 sobe para 58 (≈ 4,6 GHz), limitado ao highest do 0x771.
+  Os E-cores não mudam. Mesmo timer e mesmo único `wrmsr` (0x774). `hwpboost=0` restaura os valores originais.
+
+Teste, na tomada:
+1. Depois do autoperf: `sysctl kern.acernitro.pscale kern.acernitro.hwpboost` → 1 e 1.
+2. `sysctl -n kern.acernitro.cpu_msrs` → P-cores com `max` 58 no HWP_REQUEST; E-cores com `max` 34.
+3. Um núcleo só: `yes > /dev/null &`, depois `sysctl -n kern.acernitro.cpu_msrs` e ver a frequência do núcleo
+   ocupado (esperado > 3,6 GHz, até ~4,6). `killall yes`.
+4. 12 núcleos: `for i in $(seq 12); do yes > /dev/null & done`, `sudo powermetrics --samplers cpu_power -i 10000 -n 6 | grep 'Intel energy'`
+   e temperatura (`sysctl kern.acernitro.cpu_temp`). `killall yes`.
+5. `sudo sysctl -w kern.acernitro.pscale=0`, esperar 10 s e repetir o passo 3 para comparar.
+
+## Resultado da Etapa 16 (aprovada, kext 4e941b8d…)
+
+- Boot na tomada: `started ac=1`, GDDV aos 20,5 s (idpf 0→85), `autoperf boot: pl1_msr=55 W pl1_mmio=55 W idpf=85
+  hwpboost=1` aos 22,6 s. `pscale=1`, `hwpboost=1`.
+- Um núcleo com carga: P-cores com max 58, desired 0, EPP 0; média de 3,9–4,2 GHz, núcleos ativos a 4,5 GHz.
+- 12 núcleos (15 s): os 8 threads dos P-cores a 4,5 GHz, os 4 E-cores a 3,4 GHz; `pkg_mw` 48700, 43–45 W no
+  powermetrics, `cpu_temp` 79, pacote ~76 °C.
+- Parado, uma leitura pegou os valores do macOS (46/20/128) logo antes do timer corrigir: esperado.
+- Antes da escala: ~35 W e P-cores a 3,6 GHz. A EFI pscale passa a ser a base estável.
