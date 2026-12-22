@@ -105,6 +105,7 @@ if [[ -n "$NULLMOTH" ]]; then
   cp "$NULLMOTH/OC/Tools/NullMothSafe.efi" "$OUT/EFI/OC/Tools/"
 fi
 cp -R "$WORK/USBToolBox-1.2.0-RELEASE/UTBDefault.kext" "$K/UTBMap.kext"
+cp -R "$REPO/kexts/SMCAcerNitro.kext" "$K/"   # our own build (BSD-3), source in kexts/SMCAcerNitro
 
 # USB map, read from Linux sysfs (connect_type = ACPI _UPC/_PLD, peer = USB2/USB3 pair of one socket).
 # Connector types: 3 = USB 3 Type-A, 9 = Type-C with switch, 255 = internal.

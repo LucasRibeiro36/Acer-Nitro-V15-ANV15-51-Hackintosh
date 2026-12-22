@@ -37,7 +37,42 @@ HDMI is wired to the RTX. Booting with a monitor connected still needs a test.
 | AirDrop | ❌ The Wi-Fi-only build lacks AWDL. |
 | OpenCore | ✅ Boots from USB. |
 | CPU topology | ⏳ CpuTopologyRebuild and the HT patch are enabled. The result is unverified. |
-| CPU name | ❌ About This Mac showed “Unknown” with the name patch. The installed profile omits it. |
+| CPU name | ⏳ `revpatch=cpuname` is back in the installed boot-args. About This Mac not rechecked. |
+
+## Performance mode and EC controls (SMCAcerNitro)
+
+[SMCAcerNitro](kexts/SMCAcerNitro) is this fork's own VirtualSMC plugin (BSD-3, built on Linux). It talks to the
+firmware only through the ACPI/WMI methods the BIOS already has (`IETM.GDDV`, `WMBH`, `WMBE`, `WMAA`); it never writes
+EC RAM directly, and its only MSR write is `IA32_HWP_REQUEST` (0x774).
+
+What it does on this unit (Sequoia 15.8.4, tested):
+- **Sensors**: both fan speeds and the EC CPU/GPU temperatures in SMC (Stats shows them), read-only.
+- **Controls** (`sysctl kern.acernitro.*`): fans auto / max / manual (back to auto after 120 s without a command, at
+  sleep and at shutdown), 80 % battery limit, USB charging when off, keyboard backlight timeout.
+- **Performance mode**, two parts, both needed:
+  1. Firmware: `GDDV` (only if `IDPF` is not 0x55) and `WMBH 0x16` mode 1, 2 s, mode 4 → PL1 55 W (tau 56 s),
+     PL2 115 W in MSR 0x610 and in MMIO.
+  2. macOS: XCPM keeps asking for a low `desired` and EPP 128; a 1 s timer re-applies `desired`=0 and EPP=0 in 0x774
+     on every core it rewrote (min and max untouched).
+- **Automation**, on AC only: at boot (+20 s), at wake (+3 s) and when the cable is plugged in (+3 s, EC +0x40 bit 0).
+  Result: 35–39 W sustained under load, against ~25 W before, without unplugging and replugging the cable.
+- **Log**: `sysctl -n kern.acernitro.log` keeps the last 24 messages (kexts injected by OpenCore often miss `dmesg`).
+
+How to turn each part off:
+
+| What | Live | Boot-arg |
+|---|---|---|
+| Automation (boot, wake, cable) | `sysctl -w kern.acernitro.autoperf=0` | `-acernitroautooff` |
+| HWP re-apply (part 2) | `sysctl -w kern.acernitro.hwpboost=0` (restores the saved values) | `-acernitrohwpoff` |
+| `GDDV` | — | `-acernitrogddvoff` |
+| Every control sysctl (sensors stay) | — | `-acernitroperfoff` |
+| The whole kext | — | `-acernitrooff` |
+
+Open: P-core HWP unit scaling (macOS asks for 46 = ~3.6 GHz on P-cores; max 58 would reach the 4.6 GHz turbo), the
+`AcerNitroMenu` app, and the exact cause of an old failure to start on battery. Notes and the test log:
+[docs/acer-manager](docs/acer-manager) (start with [TESTE-MAC.md](docs/acer-manager/TESTE-MAC.md) and
+[PL1-MACOS.md](docs/acer-manager/PL1-MACOS.md)). Ideas taken from NitroSense-macOS (GPL-3.0) and HybridPM are cited
+there as references; no code was copied.
 
 ## Drivers
 
@@ -48,7 +83,7 @@ The [config generator](tools/make_config.py) sets the load order. The [source li
 |---|---|
 | Both | Lilu, VirtualSMC, SMCProcessor, SMCBatteryManager, ECEnabler, AppleALC, RestrictEvents, NVMeFix, RealtekRTL8111 and BrightnessKeys. |
 | Both (input) | VoodooPS2Controller with VoodooPS2Keyboard. VoodooI2C with VoodooGPIO, VoodooI2CServices, VoodooInput and VoodooI2CHID. |
-| Installed | WhateverXe, AMFIAnchor and AMFIAnchorInjector for Intel graphics. CpuTopologyRebuild for the hybrid CPU. |
+| Installed | WhateverXe, AMFIAnchor and AMFIAnchorInjector for Intel graphics. CpuTopologyRebuild for the hybrid CPU. SMCAcerNitro (this repo). |
 | Installed (Bluetooth and USB) | SimpleMtkBtFw, SimpleMtkBtPatcher and BlueToolFixup. USBToolBox applies the generated UTBMap. |
 | Installed with `--nullmoth` | AMFIPass from the EFI prepared by 1401. NullMothSafe adds the NVIDIA recovery entries. |
 

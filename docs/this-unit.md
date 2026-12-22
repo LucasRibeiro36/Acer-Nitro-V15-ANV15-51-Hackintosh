@@ -144,6 +144,26 @@ Its `_UID` is 19 (`0x13`) for the WhateverXe profile. Its `_STA` reports the dev
 
 See [b00t0x/WhateverXe#211](https://github.com/b00t0x/WhateverXe/issues/211) and [mrgoba5/Acer-Nitro-Lite-16-Hackintosh-Tahoe](https://github.com/mrgoba5/Acer-Nitro-Lite-16-Hackintosh-Tahoe).
 
+## Performance mode and EC controls
+
+Before: macOS held the CPU at ~22–25 W under load. The firmware stayed in its balanced table (PL1 25 W) and XCPM
+asked for a low HWP `desired` and EPP 128. Unplugging and replugging the cable after a manual mode change was the only
+fix, until the next sleep.
+
+Now, with [SMCAcerNitro](../kexts/SMCAcerNitro), on AC:
+- Boot (+20 s), wake (+3 s) and cable plugged in (+3 s): `GDDV` if `IDPF` ≠ 0x55, `WMBH 0x16` mode 1, 2 s, mode 4,
+  then the HWP re-apply timer (`desired`=0, EPP=0 in 0x774, every 1 s on cores XCPM rewrote; XCPM rewrites every ~4 s).
+- Wake keeps `IDPF` at 0x55 but drops the MMIO PL1 to 25 W, so the mode change runs again after every wake.
+- On battery nothing runs (`kern.acernitro.log` shows `on battery, skipped`).
+- Measured: 34.6–38.1 W for 3 minutes of load on all 12 threads, PL1 55 W in MSR and MMIO, tau 56 s.
+- Also through the kext: fan auto / max / manual, 80 % battery limit, USB charging when off, keyboard backlight
+  timeout, fan speeds and EC temperatures in Stats.
+- Off switches: `kern.acernitro.autoperf=0` or `-acernitroautooff` (automation), `kern.acernitro.hwpboost=0` or
+  `-acernitrohwpoff`, `-acernitrogddvoff`, `-acernitroperfoff` (all controls), `-acernitrooff` (the kext).
+
+Open: P-core HWP unit scaling (max 58), the `AcerNitroMenu` app, and the cause of an old failure to start on battery.
+Full test log: [TESTE-MAC.md](acer-manager/TESTE-MAC.md).
+
 ## Status on this unit
 
 | Item | Result |
@@ -164,6 +184,8 @@ See [b00t0x/WhateverXe#211](https://github.com/b00t0x/WhateverXe/issues/211) and
 | Fn keys | Work. |
 | Keyboard and touchpad | Work. |
 | Battery status | Works. |
+| CPU power | 35–39 W sustained under load on AC with SMCAcerNitro (was ~25 W). |
+| Fans and EC sensors | Fan speeds and EC temperatures in Stats; fan, battery limit, USB charging and backlight controls through `kern.acernitro.*`. |
 | CPU topology | CpuTopologyRebuild and its HT kernel patch enabled in the installed stage. Result unverified. |
 | USB | USB 2 map confirmed, including HS02 for USB-C and HS10 for Bluetooth. Every port works with a keyboard, an iPhone and a mouse. SuperSpeed not measured with a USB 3 device. |
-| CPU name | Tested `revpatch=cpuname`. The patch loaded, but About This Mac still showed “Unknown”. Removed the patch. |
+| CPU name | `revpatch=cpuname` showed “Unknown” in About This Mac in an earlier test. It is back in the installed boot-args; not rechecked. |

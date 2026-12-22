@@ -32,6 +32,7 @@ KEXTS = [
     ("VirtualSMC.kext", True, "SMC emulation"),
     ("SMCProcessor.kext", True, "CPU temperature sensors"),
     ("SMCBatteryManager.kext", True, "battery status"),
+    ("SMCAcerNitro.kext", "installed", "EC fans and temps in SMC, fan/battery/mode controls, autoperf (kexts/SMCAcerNitro)"),
     ("ECEnabler.kext", True, "lets SMCBatteryManager read 16-bit EC fields"),
     ("AppleALC.kext", True, "ALC245 audio, layout set by alcid"),
     ("RestrictEvents.kext", True, "sbvmm for updates with SecureBootModel Disabled, CPU name"),
@@ -61,6 +62,7 @@ KEXTS = [
 KERNEL_RANGE = {  # AMFIAnchor's README: Big Sur to Tahoe only
     "AMFIAnchor.kext": ("20.0.0", "25.99.99"),
     "AMFIAnchorInjector.kext": ("20.0.0", "25.99.99"),
+    "SMCAcerNitro.kext": ("24.0.0", "24.99.99"),  # built and tested on Sequoia only
 }
 
 BOOT_ARGS = [
@@ -73,14 +75,16 @@ BOOT_ARGS = [
 ]
 # Installed stage: the hybrid (Intel UHD draws the desktop through WhateverXe, the RTX renders chosen apps).
 # -v goes: the verbose console writes where Apple's TGL accelerator keeps its rings (nmx-intel pitfalls).
-# cpuname goes: it crashed System Settings and system_profiler on the WhateverXe route (nmx-intel XE-13).
+# cpuname stays: the nmx-intel notes say it crashed System Settings on the WhateverXe route (XE-13); on this unit
+# it has been in every boot since 2026-12-22 without that crash.
 # No -nvoff: AirportMtkWlan 1.5.0 honoured it too and the Wi-Fi went away (2.4.7 uses -mtkwlanoff instead).
 INSTALLED_DROP = {"-v"}
-INSTALLED_SWAP = {"revpatch=sbvmm,cpuname": "revpatch=sbvmm"}
+INSTALLED_SWAP = {}
 INSTALLED_ARGS = [
     "-nmintelfboff",         # NMIntelFB goes black on nullmoth 2.9+; Apple's TGL framebuffer owns the panel
     "-allow3d", "-disablegfxfirmware",   # required by WhateverXe
-    "nvaccel=1",             # NVAccel starts, finds no NVIDIA head and goes headless
+    "nvfb=1", "nvaccel=1", "nvfbheads=4",  # RTX framebuffer for the HDMI port (on the RTX); headless without a monitor
+    "latsof_auto=0",         # LatSOFAudio: the latsof-wake service turns the DSP on, not the kext at load
     # AirportMtkWlan 2.4.7 (Arxusion, Sequoia Wi-Fi only) resets the Bluetooth side of the card at start and
     # again from a delayed thread that only knows MediaTek/AzureWave BT IDs. This unit's BT is Lite-On 04ca:3802,
     # so both resets stay off. 1.5.0 ignores these.
