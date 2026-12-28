@@ -127,7 +127,7 @@ On Linux, rebuild the installed EFI with the EFI directory that 1401 updated.
 tools/build.sh --stage installed --smbios /path/to/smbios.json --nullmoth /path/to/1401/EFI
 ```
 
-For OpenCore on the internal ESP (next to Limine) add `--ssd`: on-screen log only and `ResetNvramEntry --preserve-boot`.
+For OpenCore on the internal ESP (next to Limine) add `--ssd`: logging off (the DEBUG log made the picker wait 30 s or more) and `ResetNvramEntry --preserve-boot`.
 Steps, backup and the way back: [docs/opencore-ssd.md](docs/opencore-ssd.md).
 
 ## Repository layout

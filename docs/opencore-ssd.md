@@ -123,6 +123,9 @@ normal e ver se o CachyOS liga pelo Limine. Pelo seletor do OpenCore, o Limine t
   `BootOrder`. `sudo efibootmgr --bootnext 0000` liga o OpenCore uma vez; para ele aparecer no F12 sem tirar o Limine
   do primeiro lugar, ponha a entrada no fim: `sudo efibootmgr --bootorder 0002,0001,2001,2002,2003,0000`.
 - O macOS liga pelo SSD sem o pendrive; o CachyOS continua ligando pelo Limine.
-- A EFI do SSD agora sai do repositório: `tools/build.sh --stage installed --ssd --smbios … --nullmoth …` (Target 3 e
+- A EFI do SSD agora sai do repositório: `tools/build.sh --stage installed --ssd --smbios … --nullmoth …` (Target 0, sem log, e
   `--preserve-boot`). Para trocar só o kext: copiar `SMCAcerNitro.kext/Contents/MacOS/SMCAcerNitro` para
   `/boot/EFI/OC/Kexts/…` com sudo e conferir o sha256.
+- Menu do OpenCore demorando ~30 s: era o log. Nos logs do pendrive (Target 67) o OpenCore escreve 514 linhas antes do
+  menu, a 72–214 ms cada (37 a 110 s). No SSD, com `Target` 0 (sem log), o menu aparece sem a espera. Para
+  diagnosticar um travamento, voltar a 67 no pendrive, que é onde o log em arquivo faz sentido.

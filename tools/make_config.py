@@ -236,8 +236,9 @@ def main() -> None:
     # OpenCore is used for the same reason.
     m["Debug"].update({"AppleDebug": True, "ApplePanic": True, "DisableWatchDog": True, "Target": 67})
     if a.ssd:
-        # On the shared ESP a 256 KB log file per boot would pile up next to Limine: log on screen only.
-        m["Debug"]["Target"] = 3
+        # No log at all: file logging (Target 67) wrote 514 lines at 72-214 ms each before the picker (37-110 s), and
+        # on the shared ESP the files would pile up next to Limine. Logging off showed the picker without the wait.
+        m["Debug"]["Target"] = 0
     m["Security"].update({
         "AllowSetDefault": True,
         "BlacklistAppleUpdate": True,

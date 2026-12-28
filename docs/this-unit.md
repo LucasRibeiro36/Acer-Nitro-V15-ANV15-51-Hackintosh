@@ -187,8 +187,8 @@ macOS has no ESP of its own here (the APFS SSD is nvme1n1). OpenCore lives in `\
 mounted at `/boot`), next to Limine, which keeps `\EFI\BOOT` and stays first in the boot order. A firmware entry
 `OpenCore` points to `\EFI\OC\OpenCore.efi`. Created with `--create-only` it stayed out of BootOrder and the Insyde
 F12 menu did not list it: `efibootmgr --bootnext` boots it once, and adding it at the end of BootOrder keeps Limine
-as the default. Build it with `tools/build.sh --stage installed --ssd …`: log on screen only (Target 3, no log files
-on the shared ESP) and `ResetNvramEntry --preserve-boot` (Reset NVRAM keeps the firmware's boot entries). Steps, backup
+as the default. Build it with `tools/build.sh --stage installed --ssd …`: logging off (Target 0; the DEBUG log wrote
+every line at 72–214 ms and held the picker back 30 s or more) and `ResetNvramEntry --preserve-boot` (Reset NVRAM keeps the firmware's boot entries). Steps, backup
 and the way back: [opencore-ssd.md](opencore-ssd.md). The USB stick stays as the spare.
 
 ## Status on this unit
