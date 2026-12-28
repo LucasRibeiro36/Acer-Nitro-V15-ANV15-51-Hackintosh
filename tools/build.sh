@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the OpenCore EFI folder for the Acer Nitro V 15 ANV15-51 from pinned upstream releases.
 #
-#   tools/build.sh [--release] [--stage installer|installed] [--smbios FILE] [--nullmoth EFI_DIR]
+#   tools/build.sh [--release] [--stage installer|installed] [--ssd] [--smbios FILE] [--nullmoth EFI_DIR]
 #
 # Output: build/EFI (BOOT/BOOTx64.efi + OC/). The DEBUG build of OpenCore is the default while the
 # EFI is validated; --release switches to RELEASE. --smbios fills the serial numbers from a private
@@ -19,6 +19,7 @@ FLAVOR=DEBUG
 STAGE=installer
 SMBIOS=()
 NULLMOTH=
+SSD=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
     --stage) STAGE="$2"; shift ;;
     --smbios) SMBIOS=(--smbios "$(realpath "$2")"); shift ;;
     --nullmoth) NULLMOTH="$(realpath "$2")"; shift ;;
+    --ssd) SSD=(--ssd) ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -164,7 +166,7 @@ with open(path, "wb") as f:
 EOF
 
 # 5. config.plist.
-python3 "$REPO/tools/make_config.py" "$OCR/Docs/Sample.plist" "$OUT/EFI" --stage "$STAGE" "${SMBIOS[@]}"
+python3 "$REPO/tools/make_config.py" "$OCR/Docs/Sample.plist" "$OUT/EFI" --stage "$STAGE" "${SSD[@]}" "${SMBIOS[@]}"
 
 # 6. Validate.
 OCV="$OCR/Utilities/ocvalidate/ocvalidate.linux"

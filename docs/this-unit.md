@@ -164,15 +164,39 @@ Now, with [SMCAcerNitro](../kexts/SMCAcerNitro), on AC:
 - Off switches: `kern.acernitro.autoperf=0` or `-acernitroautooff` (automation), `kern.acernitro.hwpboost=0` or
   `-acernitrohwpoff`, `kern.acernitro.pscale=0` or `-acernitropscaleoff`, `-acernitrogddvoff`, `-acernitroperfoff` (all controls), `-acernitrooff` (the kext).
 
-Open: the `AcerNitroMenu` app, and the cause of an old failure to start on battery.
-Full test log: [TESTE-MAC.md](acer-manager/TESTE-MAC.md).
+- Start: the kext has its own Lilu load routine. The SDK one used `IOLockTryLock` and gave up when another plugin held
+  Lilu's lock at that moment; that race was the old intermittent failure to start (seen on a battery boot).
+- Only a real wake (after `setPowerState(0)`) counts as wake; events that land together run one sequence; the boost
+  retries for up to 60 s until XCPM enables HWP. Each sequence logs its event and the final state.
+- Fans in max or manual go back to auto after `fan_timeout` seconds without a command (120 by default, 15 while the
+  app runs); every revert is logged.
+
+Full test log (Etapas 1–18): [TESTE-MAC.md](acer-manager/TESTE-MAC.md).
+
+## AcerNitroMenu
+
+Menu bar app for the kext ([apps/AcerNitroMenu](../apps/AcerNitroMenu), Swift, macOS 13+, builds with the Command Line
+Tools). Panel with the performance state in words, package power, PL1, temperatures and RPM; fans (auto, max, fixed,
+temperature curve, 95 °C protection); battery limit, USB charging, keyboard backlight; the kext log. It writes through
+`sudo -n sysctl` limited by `/etc/sudoers.d/acernitro` to 166 exact commands. Tested on this unit: 15 tests, 13 passed,
+2 partial and fixed (see `RELATORIO-MAC-2026-12-28.md` and `ROTEIRO-MAC.md` there). Starts at login.
+
+## OpenCore on the internal SSD
+
+macOS has no ESP of its own here (the APFS SSD is nvme1n1). OpenCore lives in `\EFI\OC` on CachyOS's ESP (nvme0n1p1,
+mounted at `/boot`), next to Limine, which keeps `\EFI\BOOT` and stays first in the boot order. A firmware entry
+`OpenCore` points to `\EFI\OC\OpenCore.efi`. Created with `--create-only` it stayed out of BootOrder and the Insyde
+F12 menu did not list it: `efibootmgr --bootnext` boots it once, and adding it at the end of BootOrder keeps Limine
+as the default. Build it with `tools/build.sh --stage installed --ssd …`: log on screen only (Target 3, no log files
+on the shared ESP) and `ResetNvramEntry --preserve-boot` (Reset NVRAM keeps the firmware's boot entries). Steps, backup
+and the way back: [opencore-ssd.md](opencore-ssd.md). The USB stick stays as the spare.
 
 ## Status on this unit
 
 | Item | Result |
 |---|---|
 | Sequoia and internal panel | 15.8.4 installed. Reaches the desktop with Intel UHD acceleration through WhateverXe. |
-| OpenCore | Still boots from the USB stick. |
+| OpenCore | Boots from the internal SSD (`/boot/EFI/OC`, shared ESP with Limine); the USB stick is the spare. |
 | Hybrid graphics | Confirmed. Intel UHD (Metal 2) scores zero in three Geekbench GPU tests. The headless RTX 3050 (Metal 3) scored 45,627 in Geekbench 7 GPU Metal. |
 | HDMI | RTX port. No framebuffer at boot without a monitor. Boot with a monitor connected untested. |
 | Wi-Fi | Wi-Fi 6 with AirportMtkWlan 2.4.7. Reconnected automatically after 2 of 2 sleeps. |
@@ -187,8 +211,8 @@ Full test log: [TESTE-MAC.md](acer-manager/TESTE-MAC.md).
 | Fn keys | Work. |
 | Keyboard and touchpad | Work. |
 | Battery status | Works. |
-| CPU power | 35–39 W sustained under load on AC with SMCAcerNitro (was ~25 W); P-cores at 4.5 GHz with the P-core scaling. |
-| Fans and EC sensors | Fan speeds and EC temperatures in Stats; fan, battery limit, USB charging and backlight controls through `kern.acernitro.*`. |
+| CPU power | ~25 W at the start; 35–39 W sustained under load on AC with SMCAcerNitro; 43–49 W with the P-core scaling (P-cores at 4.5 GHz). |
+| Fans and EC sensors | Fan speeds and EC temperatures in Stats; fan, battery limit, USB charging and backlight controls through `kern.acernitro.*` and the AcerNitroMenu app. |
 | CPU topology | CpuTopologyRebuild and its HT kernel patch enabled in the installed stage. Result unverified. |
 | USB | USB 2 map confirmed, including HS02 for USB-C and HS10 for Bluetooth. Every port works with a keyboard, an iPhone and a mouse. SuperSpeed not measured with a USB 3 device. |
 | CPU name | `revpatch=cpuname` showed “Unknown” in About This Mac in an earlier test. It is back in the installed boot-args; not rechecked. |

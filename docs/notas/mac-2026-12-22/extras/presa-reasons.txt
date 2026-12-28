@@ -1,0 +1,3 @@
+kern.acernitro.perf_limit_reasons: 0
+kern.acernitro.ring_perf_limit_reasons: 131072
+kern.acernitro.gfx_perf_limit_reasons: 16777472

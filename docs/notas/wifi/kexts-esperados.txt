@@ -1,0 +1,13 @@
+com.apple.driver.AppleIntelTGLGraphics 16.0.0 /Library/Extensions/AppleIntelTGLGraphics.kext
+com.apple.driver.AppleIntelTGLGraphicsFramebuffer 16.0.0 /Library/Extensions/AppleIntelTGLGraphicsFramebuffer.kext
+com.apple.driver.AppleMobileDevice 4.0 /Library/Apple/System/Library/Extensions/AppleMobileDevice.kext
+com.flxxxxddd.AirportMtkWlan 2.4.7 /Library/Extensions/AirportMtkWlan.kext
+com.hackintosh.LatSOFAudio 1.1.29 /Library/Extensions/LatSOFAudio.kext
+com.highpoint-tech.kext.HighPointIOP 4.4.5 /Library/Extensions/HighPointIOP.kext
+com.highpoint-tech.kext.HighPointRR 4.22.1 /Library/Extensions/HighPointRR.kext
+com.nullmoth.NMTrustList 1.0.0 /Library/Extensions/NMTrustList.kext
+com.nullmoth.NVAccel 3.4.1 /Library/Extensions/NVAccel.kext
+com.nullmoth.NVRM 3.4.1 /Library/Extensions/NVRM.kext
+com.nullmoth.NVRMAGDC 3.4.1 /Library/Extensions/NVRMAGDC.kext
+com.nullmoth.NVRMFB 3.4.1 /Library/Extensions/NVRMFB.kext
+org.b00t0x.AppleIntelTGLCompat 0.8.1 /Library/Extensions/AppleIntelTGLCompat.kext

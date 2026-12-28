@@ -133,3 +133,10 @@ mais `GDDV`/`mode` para o PL1. Automático no boot (+20 s) e no wake (+3 s), na 
 O mesmo timer do `hwpboost` sobe o `max` do 0x774 dos P-cores (CPUID.1A tipo 0x40) para 58, limitado ao highest
 do 0x771 (59); os E-cores ficam em 34. Resultado: P-cores a 4,5 GHz com 1 ou com 12 núcleos ocupados (antes 3,6 GHz),
 43–45 W por ~15 s com os 12 threads, pacote ~76 °C. `kern.acernitro.pscale` (1/0) e `-acernitropscaleoff`.
+
+## HWP ainda desligado no começo do boot (Etapa 18)
+
+Até alguns segundos depois do start do kext, o XCPM ainda não ligou o HWP (`IA32_PM_ENABLE` bit 0 = 0) e o 0x774 não
+vale. O boost não acha núcleo e, sem nova tentativa, ficava em 0. Desde a gui3 a sequência tenta de novo a cada 2 s por
+até 60 s; na prática o boot normal (20 s) já pega o HWP ligado. Com o boost em 0, o PL1 continua em 55 W: quem limita é
+o pedido do XCPM (desired baixo, EPP 128), ~25 W com carga.

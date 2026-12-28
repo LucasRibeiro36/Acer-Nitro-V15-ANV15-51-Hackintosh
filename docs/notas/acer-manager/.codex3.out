@@ -1,0 +1,90 @@
+## STATUS
+
+Kext compilado e EFI de teste pronta em [`~/Documentos/EFI-pendrive-kext2-2026-12-21`](/home/lucasr/Documentos/EFI-pendrive-kext2-2026-12-21). A única diferença de conteúdo em relação à base é o executável `SMCAcerNitro`. O backup é idêntico à base. As três configurações passaram no `ocvalidate 1.0.8`.
+
+## CAUSA TC0P
+
+`VirtualSMCAPI::addKey` acrescenta a chave ao fim do vetor. A enumeração por índice consegue listar `TC0P`, mas a consulta por nome faz busca binária. Com `TG0P` antes de `TC0P`, a comparação com `TG0P` descarta justamente a parte que contém `TC0P`. O kext agora registra as nove chaves em ordem alfabética. [kern_vsmcapi.cpp:47](src/VirtualSMC/VirtualSMC/kern_vsmcapi.cpp#L47) · [kern_keystore.cpp:662, 680–695 e 708–710](src/VirtualSMC/VirtualSMC/kern_keystore.cpp#L662)
+
+O `89` exibido é hexadecimal e vem da leitura seguinte. Após consultar os metadados, `smcread` usa o tamanho retornado, neste caso zero, para pedir os bytes. [smcread.c:358–370](src/VirtualSMC/Tools/smcread/smcread.c#L358) · [AppleSmc.h:194](src/VirtualSMC/VirtualSMCSDK/AppleSmc.h#L194)
+
+## DECISÃO TIPO FAN
+
+**`flt ` de quatro bytes, IEEE 754 little-endian**, para `Ac`, `Mn` e `Mx` das duas ventoinhas. O dump do **MacBookPro16,1** registra esse tipo nas seis chaves. Por exemplo, `F0Mn = 0080E544` decodifica para 1836 RPM em little-endian. O kext publica a rotação medida no EC e os limites solicitados de 0 e 6600 RPM, todos somente leitura. [MacBookPro16,1.txt:402, 407–408, 414 e 419–420](src/VirtualSMC/Docs/SMCDumps/MacBookPro16,1.txt#L402) · [kern_vsmcapi.hpp:322–324](src/VirtualSMC/VirtualSMCSDK/kern_vsmcapi.hpp#L322)
+
+A lista genérica traz o identificador `66706532` (`fpe2`). SMCSuperIO/ITE e SMCDellSensors também escolhem `fpe2` diretamente nesses registros, sem seleção por SMBIOS. A escolha para o Acer segue o dump do modelo configurado na EFI. [SMCSensorKeys.txt:8–9](src/VirtualSMC/Docs/SMCSensorKeys.txt#L8) · [ITEDevice.cpp:310, 320 e 323](src/VirtualSMC/Sensors/SMCSuperIO/ITEDevice.cpp#L310) · [SMCDellSensors.cpp:50–52](src/VirtualSMC/Sensors/SMCDellSensors/SMCDellSensors.cpp#L50)
+
+## ARQUIVOS
+
+- `SMCAcerNitro/SMCAcerNitro.cpp` — RPM em `flt `, quatro limites fixos e `TC0P` antes de `TG0P`.
+- `SMCAcerNitro/README.md` — tabela das nove chaves, origem dos valores e evidência do formato.
+- `SMCAcerNitro/validar.py` — verifica a presença e a ordem das nove chaves.
+- `SMCAcerNitro/build/SMCAcerNitro.kext` — bundle recompilado para x86_64.
+- `TESTE-MAC.md` — EFI a gravar, conferência com `smcread`, repouso de dois minutos e repetição de carga, potência e leitura do `_UID`. A EFI de emergência continua `EFI-pendrive-sem-acer-2026-12-21`.
+- `~/Documentos/EFI-pendrive-antes-kext2-2026-12-21` — backup criado com `mkdir` e `cp -a`.
+- `~/Documentos/EFI-pendrive-kext2-2026-12-21` — cópia da base com o novo bundle.
+
+## DIFF do código-fonte do kext
+
+```diff
+--- a/SMCAcerNitro/SMCAcerNitro.cpp
++++ b/SMCAcerNitro/SMCAcerNitro.cpp
+@@ -19,4 +19,7 @@
+-        uint16_t encoded = type == SmcKeyTypeSp78
+-            ? VirtualSMCAPI::encodeIntSp(type, sample)
+-            : VirtualSMCAPI::encodeIntFp(type, sample);
+-        memcpy(data, &encoded, sizeof(encoded));
++        if (type == SmcKeyTypeFloat) {
++            auto encoded = VirtualSMCAPI::encodeFlt(sample);
++            memcpy(data, &encoded, sizeof(encoded));
++        } else {
++            auto encoded = VirtualSMCAPI::encodeIntSp(type, sample);
++            memcpy(data, &encoded, sizeof(encoded));
++        }
+@@ -46,3 +49,3 @@
+-        uint16_t zero {};
+-        auto value = VirtualSMCAPI::valueWithData(reinterpret_cast<const SMC_DATA *>(&zero),
+-            sizeof(zero), type, sensor, SMC_KEY_ATTRIBUTE_READ);
++        auto value = type == SmcKeyTypeFloat
++            ? VirtualSMCAPI::valueWithFlt(0, sensor)
++            : VirtualSMCAPI::valueWithSp(0, type, sensor);
+@@ -124,2 +127,6 @@
+-        if (!addSensor(0, SMC_MAKE_IDENTIFIER('F','0','A','c'), SmcKeyTypeFpe2) ||
+-            !addSensor(1, SMC_MAKE_IDENTIFIER('F','1','A','c'), SmcKeyTypeFpe2) ||
++        if (!addSensor(0, SMC_MAKE_IDENTIFIER('F','0','A','c'), SmcKeyTypeFloat) ||
++            !VirtualSMCAPI::addKey(SMC_MAKE_IDENTIFIER('F','0','M','n'), plugin.data, VirtualSMCAPI::valueWithFlt(0)) ||
++            !VirtualSMCAPI::addKey(SMC_MAKE_IDENTIFIER('F','0','M','x'), plugin.data, VirtualSMCAPI::valueWithFlt(6600)) ||
++            !addSensor(1, SMC_MAKE_IDENTIFIER('F','1','A','c'), SmcKeyTypeFloat) ||
++            !VirtualSMCAPI::addKey(SMC_MAKE_IDENTIFIER('F','1','M','n'), plugin.data, VirtualSMCAPI::valueWithFlt(0)) ||
++            !VirtualSMCAPI::addKey(SMC_MAKE_IDENTIFIER('F','1','M','x'), plugin.data, VirtualSMCAPI::valueWithFlt(6600)) ||
+@@ -128 +134,0 @@
+-            !addSensor(2, SMC_MAKE_IDENTIFIER('T','G','0','P'), SmcKeyTypeSp78) ||
+@@ -130 +136,2 @@
+-            !addSensor(3, SMC_MAKE_IDENTIFIER('T','C','0','P'), SmcKeyTypeSp78))
++            !addSensor(3, SMC_MAKE_IDENTIFIER('T','C','0','P'), SmcKeyTypeSp78) ||
++            !addSensor(2, SMC_MAKE_IDENTIFIER('T','G','0','P'), SmcKeyTypeSp78))
+```
+
+## VALIDAÇÃO
+
+| Comando | Resultado |
+|---|---|
+| `SMCAcerNitro/build-linux.sh` e `file` | Build concluído. Mach-O 64-bit x86_64 kext bundle. O linker avisou que `/System/Library/Frameworks/` está ausente no Linux. |
+| `llvm-nm -u` | 309 referências externas, todas de kernel/IOKit, Lilu ou VirtualSMC. A única importação nova frente ao kext que já carregou é `VirtualSMCAPI::encodeSp`, confirmada nos símbolos exportados pelo VirtualSMC da EFI. |
+| `llvm-nm` | `___cxa_atexit` aparece como `t`, definido localmente. |
+| `cd SMCAcerNitro && python3 -I validar.py` | Passou para plist, matching, dependências, chaves em ordem, mapa e fontes do target. |
+| `diff -r` entre backup e base | Saída vazia, código 0. |
+| `diff -r` entre o bundle compilado e o da nova EFI | Saída vazia, código 0. |
+| `diff -rq` entre nova EFI e base | Uma diferença, `EFI/OC/Kexts/SMCAcerNitro.kext/Contents/MacOS/SMCAcerNitro`. |
+| `ocvalidate.linux` 1.0.8 extraído do ZIP local em `mktemp -d` | `No issues found` para backup, nova EFI e emergência. |
+
+| `sha256sum` | SHA-256 |
+|---|---|
+| `config.plist` — base, backup e nova EFI | `bb253ae1a73a72c6d30e7e0751e7514dcc451f814fb352a21eb8cb10e5e56f66` |
+| Binário do kext — base e backup | `25f2c03fe665deaa954ee182432cc9939e15671422e4ccc6570056e3430888b6` |
+| Binário do kext — nova EFI | `6471f806092105521d67359c1f815d9dd6a2206799d2ff76c9b68bc2447e6b26` |
+
+## PENDÊNCIAS
+
+Falta o teste no macOS com a nova EFI para confirmar `TC0P` legível, RPM plausível no `powermetrics` e, após um repouso, `_UID` de **15 → 65551** se `_SI._SST` chamar a reaplicação uma vez. O pendrive permanece com a EFI anterior.
+CODEX_EXIT=0

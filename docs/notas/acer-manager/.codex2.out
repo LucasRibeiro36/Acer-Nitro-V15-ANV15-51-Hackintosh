@@ -1,0 +1,22 @@
+## STATUS
+
+Código-fonte do **SMCAcerNitro** criado exclusivamente em [SMCAcerNitro](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro). O plugin lê as duas rotações e a temperatura da GPU, sem escrever no EC ou avaliar métodos ACPI. A publicação exige uma primeira amostra válida. Depois disso, cada sensor conserva seu último valor válido caso uma leitura falhe.
+
+## ARQUIVOS
+
+- [SMCAcerNitro.cpp](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.cpp) — serviço IOKit, mapeamento somente leitura, timer de 1 segundo, suspensão e retomada. Publica `FNum`, `F0Ac`, `F1Ac` e `TG0P`.
+- [kern_start.cpp](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/kern_start.cpp) — configuração do Lilu para Sequoia e suporte a `-acernitrooff`, `-liludisable` e `-vsmcoff`.
+- [Info.plist](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/Info.plist) — dependências e matching de `PNP0C09` em `IOACPIPlatformDevice`.
+- [SMCAcerNitro.xcodeproj/project.pbxproj](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.xcodeproj/project.pbxproj) — target Debug de kext para x86_64.
+- [README.md](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/README.md) — mapa, keys, compilação, instalação no OpenCore, desativação e riscos.
+- [LICENSE.txt](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/LICENSE.txt) — licença BSD-3-Clause e avisos de autoria.
+- [validar.py](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/validar.py) — checagem estática sem SDK.
+
+## VALIDAÇÃO
+
+`python3 -I SMCAcerNitro/validar.py` passou. A checagem leu o plist e o projeto Xcode, verificou o matching, as dependências, as quatro keys em ordem, a base e as opções do mapa, além das fontes do target. A revisão local confirmou `fpe2` para RPM no SMCSuperIO e a ausência de `TG0P` no SMCProcessor. Nenhuma etapa usou rede, `sudo` ou instalação.
+
+## PENDÊNCIAS
+
+Compilação, carregamento no Sequoia e comportamento após suspensão ainda não foram testados. `PNP0C09` também identifica ECs de outros computadores. O endereço físico só foi confirmado para o Nitro e o firmware descritos no mapa local.
+CODEX_EXIT=0

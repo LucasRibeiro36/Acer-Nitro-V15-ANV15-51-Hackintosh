@@ -1,0 +1,20 @@
+# Referências SHA-256 (2026-12-21)
+## Pacote novo (Arxusion v2.4.7, Sequoia, só Wi-Fi) — digest publicado no GitHub = baixado
+1e1db1d60b64ffafa299ec0808eda4a0066258119fedff1eb30c8ac08df7c086  v2.4.7/AirportMtkWlan-Sequoia-WiFi-v2.4.7.zip
+0da9ccff84a3600ceffb811ef3a9d721046634acffa44729e5289ed72d3d5398  v2.4.7/pacote/AirportMtkWlan.kext/Contents/MacOS/AirportMtkWlan
+204ae8cfb36db5db4d0b4792134a6aa30a0289c973abe49b0526a65207aa574a  v2.4.7/pacote/AirportMtkWlan.kext/Contents/Info.plist
+## Kext atual (1.5.0 nmx, build local Debug) em /Library/Extensions
+7c9546fba1228cd029d04732d5b2577aa42228799d19f5f4b486814d5547c278  AirportMtkWlan.kext/Contents/MacOS/AirportMtkWlan
+bee1855bca9040c5252c393d9e47f69d9123bc43caa176e3c6962cc57dfad6e7  AirportMtkWlan.kext/Contents/Info.plist
+6686de10a28a2fe11b36cbb86dcbacc827cfc4ea116b4dabf1845e5aee629e9b  AirportMtkWlan.kext/Contents/_CodeSignature/CodeResources
+## AuxKC em uso (UUID 4ADB06A7-B270-4837-3BC5-D07413244303, 27983872 bytes, 13 kexts)
+7a8315b28a599e581c69aa0e6fd34c09f57c5c5740b1061c2ba2dda445ccbdc1  /Library/KernelCollections/AuxiliaryKernelExtensions.kc
+## Parte 3 (17:12–17:13)
+# AuxKC em uso, regravada pelo kernelmanagerd às 17:12:28 (13 kexts, AirportMtkWlan 2.4.7 UUID 017DE19C…)
+06b27512715986731c0bfe3cd2b441f7203586e2c49adbfb4815ae4a849290fe  /Library/KernelCollections/AuxiliaryKernelExtensions.kc
+# Coleção gerada por nós (mesmos 13 kexts e UUIDs; bytes diferentes)
+87d9206d6c4fb80fa8b4eb9d00cb6215c435389b43bcc1de3552cf6b2c803ac5  AuxKC-com-wifi-2.4.7.kc
+## Base estável 2.4.7 (backups conferidos 19:04–19:06; aprovada na Parte 4)
+0da9ccff84a3600ceffb811ef3a9d721046634acffa44729e5289ed72d3d5398  backup/estavel-2.4.7/AirportMtkWlan-2.4.7.kext/Contents/MacOS/AirportMtkWlan
+204ae8cfb36db5db4d0b4792134a6aa30a0289c973abe49b0526a65207aa574a  backup/estavel-2.4.7/AirportMtkWlan-2.4.7.kext/Contents/Info.plist
+06b27512715986731c0bfe3cd2b441f7203586e2c49adbfb4815ae4a849290fe  backup/estavel-2.4.7/AuxKC-estavel-wifi-2.4.7.kc

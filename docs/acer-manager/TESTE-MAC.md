@@ -545,3 +545,38 @@ Teste, na tomada:
   powermetrics, `cpu_temp` 79, pacote ~76 °C.
 - Parado, uma leitura pegou os valores do macOS (46/20/128) logo antes do timer corrigir: esperado.
 - Antes da escala: ~35 W e P-cores a 3,6 GHz. A EFI pscale passa a ser a base estável.
+
+# Etapa 17: start do kext e interface (EFI-pendrive-gui-2026-12-22 → gui2-2026-12-23)
+
+Com a EFI gui (sysctls `fan_timeout` e `pkg_mw` para o AcerNitroMenu) o kext carregou e o start falhou:
+`start (Lilu 0)` / `start failed: Lilu plugin not started`. Nada do caminho de start tinha mudado desde a pscale.
+
+Causa: a rotina de carga do SDK do Lilu chama `requestAccess()` com `IOLockTryLock`. Se outro plugin (SMCProcessor,
+que carrega no mesmo instante) segura a trava, volta LockError e o kext fica sem `startSuccess` o boot inteiro. É a
+mesma falha do boot na bateria da Etapa 15 (kext carregado, nenhuma instância, sem log porque o log ainda não existia).
+
+Correção (gui2, kext 7b0e2905…): rotina de carga própria (`kern_start.cpp`, `LILU_CUSTOM_KMOD_INIT`) que espera pela
+trava; se o Lilu já tiver fechado os pedidos (TooLate), aplica as mesmas regras (boot-args, Sequoia) e sobe assim mesmo.
+
+Resultado: `lilu kmod start 560 ms, requestAccess 0, shouldLoad 0, startSuccess 1` em todos os boots.
+
+# Etapa 18: automação, pkg_mw e watchdog (EFI-pendrive-gui3-2026-12-28 → gui4-2026-12-28)
+
+Defeitos da gui2 (primeiro boot pelo SSD):
+- Falso wake: com o kext subindo a 0,5 s, a chamada inicial do macOS a `setPowerState(ligado)`, logo depois do
+  `registerPowerDriver`, era tratada como wake. O "wake" (3 s) usava o mesmo timer e substituía o "boot" (20 s), e aos
+  5,6 s o XCPM ainda não tinha ligado o HWP (`IA32_PM_ENABLE` bit 0 = 0), então o boost não pegava nenhum núcleo.
+- `pkg_mw` = 0: o `sysctl` lê duas vezes seguidas (tamanho e valor); a janela entre as duas era de microssegundos.
+
+gui3 (kext 69a02389…): wake só depois de um `setPowerState(0)`; eventos somados numa sequência só (`boot+wake`,
+`boot+ac`); boost com nova tentativa a cada 2 s por até 60 s; `pkg_mw` numa janela fixa de 50 ms no MSR 0x611.
+Resultado: 3 boots na tomada com `autoperf boot … hwpboost=1 pscale=1` (aos 22,6 s), 2 sleeps com `autoperf wake`,
+boot na bateria com `on battery, skipped` e depois `autoperf ac … hwpboost=1`. `pkg_mw` 12–22 W parado, ~68 W num pico
+logo depois de um wake (dentro do tau de 56 s o PL2 de 115 W permite isso).
+
+gui4 (kext 18bda87c…), depois dos testes do AcerNitroMenu no Mac:
+- O watchdog do `fan_timeout` passa a valer também para o Máximo (`fan=1`); o app manda keep-alive no Máximo e na
+  proteção a 95 °C. Antes, um app travado em Máximo deixava as ventoinhas a 7284 RPM.
+- Todo retorno ao Auto vai para o log: `fan max|manual -> auto: watchdog|sleep|stop|shutdown (fan_timeout N s)`.
+- Limite de bateria: `battlimit` já é lido do firmware (WMBE 20). Com a bateria em 100 % o `pmset` diz "charged" com ou
+  sem limite; a prova é com a bateria entre 81 e 99 %: `battery_state` = 0 e "not charging" em Até 80 %.

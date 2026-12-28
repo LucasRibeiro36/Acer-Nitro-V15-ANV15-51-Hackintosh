@@ -1,0 +1,58 @@
+kern.acernitro.acpulse: 0
+kern.acernitro.gddv: 0
+kern.acernitro.perf: -1
+kern.acernitro.mode: 4
+kern.acernitro.fan: 0
+kern.acernitro.fan_cpu: 0
+kern.acernitro.fan_gpu: 0
+kern.acernitro.battlimit: 0
+kern.acernitro.usbcharge: 30
+kern.acernitro.kbtimeout: 1
+kern.acernitro.idpf: 85
+kern.acernitro.caum: 0
+kern.acernitro.fan0_rpm: 4900
+kern.acernitro.fan1_rpm: 4759
+kern.acernitro.cpu_temp: 68
+kern.acernitro.gpu_temp: 50
+kern.acernitro.ac: 1
+kern.acernitro.pl1_msr: 55
+kern.acernitro.pl2_msr: 115
+kern.acernitro.pl1_mmio: 55
+kern.acernitro.pl2_mmio: 115
+kern.acernitro.perf_limit_reasons: 0
+kern.acernitro.perf_limit_status: 0
+kern.acernitro.perf_limit_log: 0
+kern.acernitro.gfx_perf_limit_reasons: 16777472
+kern.acernitro.ring_perf_limit_reasons: 16908288
+kern.acernitro.psys_pl1: 0
+kern.acernitro.psys_pl2: 0
+kern.acernitro.psys_pl1_enable: 0
+kern.acernitro.psys_pl2_enable: 0
+kern.acernitro.pl4: 160
+kern.acernitro.pl1_msr_enable: 1
+kern.acernitro.pl2_msr_enable: 1
+kern.acernitro.pkg_msr_lock: 0
+kern.acernitro.actp_raw: 2
+kern.acernitro.btst: 1
+kern.acernitro.battery_state: 0
+kern.acernitro.cpu_msrs: base_mhz=2600 turbo_ratio_limit=0x2d2d2d2d2d2d2e2e turbo_disabled=0
+cpu type pm_en hwp_cap(hi/guar/eff/lo) hwp_req(min/max/des/epp) hwp_req_pkg epb perf_status perf_ctl eff_mhz
+0 P 1 59/27/13/1 4/46/46/128 0x8000ff01 5 36 10 3600
+1 P 1 59/27/13/1 4/46/13/128 0x8000ff01 5 36 10 3600
+2 P 1 59/27/13/1 4/46/46/128 0x8000ff01 5 36 10 3600
+3 P 1 59/27/13/1 4/46/46/128 0x8000ff01 5 36 10 3600
+4 P 1 59/27/13/1 4/46/46/0 0x8000ff01 5 36 10 3600
+5 P 1 59/27/13/1 4/46/46/128 0x8000ff01 5 36 10 3600
+6 P 1 59/27/13/1 4/46/46/128 0x8000ff01 5 36 10 3600
+7 P 1 59/27/13/1 4/46/46/0 0x8000ff01 5 36 10 3600
+8 E 1 34/15/10/1 4/46/46/128 0x8000ff01 5 34 10 3399
+9 E 1 34/15/10/1 4/46/46/0 0x8000ff01 5 34 10 3399
+10 E 1 34/15/10/1 4/46/13/128 0x8000ff01 5 34 10 3400
+11 E 1 34/15/10/1 4/46/46/128 0x8000ff01 5 34 10 3399
+
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=6750307)	100%; charged; 0:00 remaining present: true
+      "AdapterDetails" = {"Watts"=60,"SerialNumber"=<removido>,"AdapterID"=256,"AdapterRevision"=0,"FamilyCode"=186}
+      "AppleRawAdapterDetails" = ({"Watts"=60,"SerialNumber"=<removido>,"AdapterID"=256,"AdapterRevision"=0,"FamilyCode"=186})
+      "ChargerData" = {"ChargingVoltage"=8000,"ChargingCurrent"=0}
+      "ExternalConnected" = Yes

@@ -1,0 +1,37 @@
+# 2026-12-21 19:43:53 mtltest f9fc35dd
+## contadores antes
+debug.nvaccel_vm_alloc: 0
+debug.nvaccel_res_new: 0
+debug.nvaccel_iop: 0
+debug.nvrm_isr_count: 33
+debug.nvrm_evt_posts: 24
+## ./mtltest (nome fora da lista)
+pid 1574
+default: Intel(R) TGL Unknown
+devices: 1
+
+== Intel(R) TGL Unknown  registryID=0x10000051a lowPower=1 removable=0 headless=0 unified=1 maxBuf=2048 MB
+  status=4 err=none  20 dispatches in 54.7 ms (last GPU 2.51 ms)  wrong=0/16777216 -> OK
+## ./"Geekbench 7" (mesmo binário, nome na lista)
+nvrm_xnu: CPU mappings share hub connections (NVRM_ONE_CONN_PER_MAP=unset, kext token maps yes)
+nvrm: upload queue async copy engine: found (engine type 0xb, 3D class 0xc797)
+nvk: command-pool chunks carved from shared slabs (NVK_CMDMEM_SLAB_KB=1024, 16 chunks per slab, spare 4, keep 1, idle 5000 ms)
+nvk: command-pool chunk recycler off (NVK_CMDMEM_RECYCLE=0, NVK_CMDMEM_LIVE_MAX=512)
+pid 1575
+default: Intel(R) TGL Unknown
+devices: 2
+
+== Intel(R) TGL Unknown  registryID=0x10000051a lowPower=1 removable=0 headless=0 unified=1 maxBuf=2048 MB
+  status=4 err=none  20 dispatches in 59.6 ms (last GPU 2.44 ms)  wrong=0/16777216 -> OK
+
+== NVIDIA GeForce RTX 3050 6GB Laptop GPU (NVMTL over NVIDIA GeForce RTX 3050 6GB Laptop GPU (NVK GA107-A))  registryID=0x100000514 lowPower=0 removable=0 headless=0 unified=0 maxBuf=4095 MB
+  status=4 err=none  20 dispatches in 242.6 ms (last GPU 11.94 ms)  wrong=0/16777216 -> OK
+## contadores depois
+debug.nvaccel_vm_alloc: 0
+debug.nvaccel_res_new: 0
+debug.nvaccel_iop: 0
+debug.nvrm_isr_count: 55
+debug.nvrm_evt_posts: 46
+## nome geekbench_avx2 (log do plugin)
+pid 1302 NVMTL:   no rule in nvmtl-allow.txt matches geekbench_avx2: no device (the list was read; it needs a '*' or 'geekbench_avx2' line)
+pid 1302 NVMTL:   not allow-listed: no device for geekbench_avx2

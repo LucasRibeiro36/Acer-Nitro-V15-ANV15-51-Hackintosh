@@ -1,0 +1,49 @@
+From 94205dd91b98b735bd75a2335a6c3f8d13695abb Mon Sep 17 00:00:00 2001
+From: local <local@localhost>
+Date: Mon, 21 Dec 2026 20:08:31 -0300
+Subject: [PATCH] AirportMtkBtPatcher: match two BTLEAdvFixup patterns on
+ 24H326 with the call rel32 masked
+
+macOS 15.8.4 (24H326) ships a rebuilt bluetoothd 5.5.2641 whose call displacements differ from 24H241, so SetRandomAddressPerSet and ForceExtendedConnection found nothing. Same replacements, find masks over the call's rel32.
+---
+ .../AirportMtkBtPatcher.cpp                   | 24 +++++++++++++++++--
+ 1 file changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/bluetooth/AirportMtkBtPatcher/AirportMtkBtPatcher.cpp b/bluetooth/AirportMtkBtPatcher/AirportMtkBtPatcher.cpp
+index 4f71727..32c8664 100644
+--- a/bluetooth/AirportMtkBtPatcher/AirportMtkBtPatcher.cpp
++++ b/bluetooth/AirportMtkBtPatcher/AirportMtkBtPatcher.cpp
+@@ -330,8 +330,28 @@ static void patchedCsValidatePage(vnode_t vp, memory_object_t pager, memory_obje
+                 };
+                 apply(kAdvertFind, kAdvertRepl, sizeof(kAdvertFind), "ForceExtendedAdvertising");
+                 apply(kScanFind,   kScanRepl,   sizeof(kScanFind),   "ForceExtendedScanning");
+-                apply(kRandFind,   kRandRepl,   sizeof(kRandFind),   "SetRandomAddressPerSet");
+-                apply(kConnFind,   kConnRepl,   sizeof(kConnFind),   "ForceExtendedConnection");
++                // 24H326 (15.8.4) ships a rebuilt bluetoothd 5.5.2641 whose call displacements differ from 24H241
++                // (e8 5d aa d2 ff / e8 04 ce d3 ff), so these two match with the call's rel32 masked out. The
++                // replacement is unchanged: SetRandomAddressPerSet still NOPs the xor and the whole call,
++                // ForceExtendedConnection rewrites only the movzx and keeps the call.
++                static constexpr uint8_t kRandFindMask[] = {
++                    0xff,0xff,0xff,0xff,0xff,0xff,0xff, 0xff,0xff, 0xff,0xff, 0xff,0x00,0x00,0x00,0x00 };
++                static constexpr uint8_t kRandReplMask[] = {
++                    0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00, 0xff,0xff, 0xff,0xff,0xff,0xff,0xff };
++                static constexpr uint8_t kConnFindMask[] = {
++                    0xff,0xff,0xff,0xff,0xff,0xff,0xff, 0xff,0x00,0x00,0x00,0x00 };
++                static constexpr uint8_t kConnReplMask[] = {
++                    0xff,0xff,0xff,0xff,0xff,0xff,0xff, 0x00,0x00,0x00,0x00,0x00 };
++                static_assert(sizeof(kRandFindMask) == sizeof(kRandFind) && sizeof(kRandReplMask) == sizeof(kRandFind), "rand mask size");
++                static_assert(sizeof(kConnFindMask) == sizeof(kConnFind) && sizeof(kConnReplMask) == sizeof(kConnFind), "conn mask size");
++                auto applyMasked = [page](const uint8_t *find, const uint8_t *findMask, const uint8_t *repl,
++                                          const uint8_t *replMask, size_t size, const char *what) {
++                    if (KernelPatcher::findAndReplaceWithMask(page, PAGE_SIZE, find, size, findMask, size,
++                                                              repl, size, replMask, size))
++                        SYSLOG(DRV_NAME, "[CS] Patched bluetoothd %s", what);
++                };
++                applyMasked(kRandFind, kRandFindMask, kRandRepl, kRandReplMask, sizeof(kRandFind), "SetRandomAddressPerSet");
++                applyMasked(kConnFind, kConnFindMask, kConnRepl, kConnReplMask, sizeof(kConnFind), "ForceExtendedConnection");
+                 apply(kDupFind,    kDupRepl,    sizeof(kDupFind),    "DupFilter");
+             }
+         }  // !gExtScanDiag
+-- 
+2.39.5 (Apple Git-154)
+

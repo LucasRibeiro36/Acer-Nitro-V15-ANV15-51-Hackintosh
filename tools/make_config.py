@@ -142,6 +142,8 @@ def main() -> None:
     ap.add_argument("efi_dir")
     ap.add_argument("--smbios")
     ap.add_argument("--stage", choices=["installer", "installed"], default="installer")
+    # --ssd: OpenCore installed on the internal ESP next to Limine (/boot/EFI/OC, docs/opencore-ssd.md).
+    ap.add_argument("--ssd", action="store_true")
     a = ap.parse_args()
 
     oc = Path(a.efi_dir) / "OC"
@@ -233,6 +235,9 @@ def main() -> None:
     # Debug: AppleDebug/ApplePanic plus file logging (Target 67) while validating; the DEBUG build of
     # OpenCore is used for the same reason.
     m["Debug"].update({"AppleDebug": True, "ApplePanic": True, "DisableWatchDog": True, "Target": 67})
+    if a.ssd:
+        # On the shared ESP a 256 KB log file per boot would pile up next to Limine: log on screen only.
+        m["Debug"]["Target"] = 3
     m["Security"].update({
         "AllowSetDefault": True,
         "BlacklistAppleUpdate": True,
@@ -297,8 +302,9 @@ def main() -> None:
     u = c["UEFI"]
     u["APFS"].update({"MinDate": -1, "MinVersion": -1})
     u["Drivers"] = [
-        {"Arguments": "", "Comment": d, "Enabled": True, "HideVerbose": False, "LoadEarly": False,
-         "Path": d}
+        # --preserve-boot on the SSD: Reset NVRAM keeps the firmware's Boot#### entries (OpenCore, Linux).
+        {"Arguments": "--preserve-boot" if a.ssd and d == "ResetNvramEntry.efi" else "", "Comment": d,
+         "Enabled": True, "HideVerbose": False, "LoadEarly": False, "Path": d}
         for d in ("OpenHfsPlus.efi", "OpenRuntime.efi", "ResetNvramEntry.efi")
     ]
     u["Input"]["KeySupport"] = True

@@ -1,0 +1,51 @@
+## STATUS
+
+Kext compilado e [EFI GDDV validada](/home/lucasr/Documentos/EFI-pendrive-gddv-2026-12-22). `kern.acernitro.gddv` lê como `0`. Cada escrita válida de `1` chama GDDV uma vez, sob `acpiLock`. O boot e o wake não disparam a chamada.
+
+`idpf` e `caum` leem um byte cada em EMBX, por mapa somente leitura e sem cache. `-acernitrogddvoff` recusa apenas a escrita em `gddv`. O IOLog registra IDPF, CAUM e PL1 MMIO antes e depois, além do retorno ACPI, tipo e contagem. [SMCAcerNitro.cpp:422](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.cpp:422) · [SMCAcerNitro.cpp:665](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.cpp:665)
+
+## ARQUIVOS
+
+- Implementação e verificação estática. [SMCAcerNitro.cpp:649](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.cpp:649) · [validar.py:34](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/validar.py:34)
+- Sysctls, boot-arg e retorno do firmware. [README.md:127](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/README.md:127)
+- Teste sob carga, sem reconexão, e recuperação pelo Linux. [TESTE-MAC.md:269](/home/lucasr/Documentos/hackintosh-mac/acer-manager/TESTE-MAC.md:269)
+- Evidência do Linux e hipótese para o ANV15-51. [PL1-MACOS.md:137](/home/lucasr/Documentos/hackintosh-mac/acer-manager/PL1-MACOS.md:137)
+
+## FORMATO DO RETORNO DO GDDV
+
+Os 11 retornos são `Package(1)` com um `Buffer`. O kext espera `OSArray` com um elemento. Registra a classe e a contagem, libera o objeto e não acessa o conteúdo. [SMCAcerNitro.cpp:692](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.cpp:692)
+
+| Condição | Tamanho do Buffer | Origem |
+|---|---:|---|
+| VSID 1 ou 2, qualquer PJID | `0x497` · 1175 bytes | `SSDT1.dsl:2480`, `:2636`, `:3270`, `:3426` |
+| PJID diferente de 0, VSID 3 e CPUI 2 ou 3 | `0x549` · 1353 bytes | `SSDT1.dsl:3578` |
+| Demais combinações | `0x49C` · 1180 bytes | `SSDT1.dsl:2792`, `:2949`, `:3106`, `:3763`, `:3921`, `:4078` |
+
+## IETM
+
+O Linux confirmou caminho `\_SB_.IETM`, `_HID=INTC10A0` e `_UID=IETM`. O outro HID previsto pelo firmware é `INTC1041`. O kext aceita ambos. Se não encontrar o dispositivo, registra a falha e retorna `ENOENT`. [SSDT1.dsl:158](/home/lucasr/Documentos/hackintosh-mac/acer-manager/acpi/SSDT1.dsl:158) · [SSDT1.dsl:186](/home/lucasr/Documentos/hackintosh-mac/acer-manager/acpi/SSDT1.dsl:186) · [SSDT1.dsl:329](/home/lucasr/Documentos/hackintosh-mac/acer-manager/acpi/SSDT1.dsl:329)
+
+## VALIDAÇÃO
+
+| Comando | Resultado |
+|---|---|
+| `SMCAcerNitro/build-linux.sh` | Compilou. O linker avisou sobre o diretório de frameworks ausente. |
+| `python3 -I SMCAcerNitro/validar.py` | Passou. |
+| `llvm-nm -u` | Novos símbolos apenas para `IOLog`, `OSArray` e nome da classe. Sem `wrmsr`, `configWrite` ou `___cxa_atexit` indefinidos. |
+| `llvm-objdump -d` | Nenhuma instrução `wrmsr`. |
+| `ocvalidate.linux` 1.0.8, extraído do ZIP local em `mktemp -d` | Nova, base e emergência aprovadas. |
+
+## EFI
+
+`diff -r` confirmou que o bundle instalado é idêntico ao build final. `diff -rq` entre nova e base apontou apenas `SMCAcerNitro.kext/Contents/MacOS/SMCAcerNitro`. O pendrive não foi gravado.
+
+| EFI | SHA-256 do `config.plist` | SHA-256 do binário |
+|---|---|---|
+| Nova · GDDV | `13f8bcf2afbbd1ab242a9b947e0684f2203327b7e852dc3b535681b2890cdc91` | `0a2e820e4b1f0ff9ca5130df2869c1dcbb1048500b9e8dc0c5ea4a095c2f3c85` |
+| Base · limites | `13f8bcf2afbbd1ab242a9b947e0684f2203327b7e852dc3b535681b2890cdc91` | `640967d68db37d342b7384fce1a301b526d43da2994a60897d6b5257e590ff45` |
+| Emergência · sem Acer | `839ceed4d2a6941273ba8aff45386bfc6ae0f8c15d102d3bc46ceba34faf045d` | `25f2c03fe665deaa954ee182432cc9939e15671422e4ccc6570056e3430888b6` |
+
+## PENDÊNCIAS
+
+Falta o teste no Sequoia. A leitura decisiva é IDPF **antes** de GDDV, seguida da potência **antes** de pedir `mode=4`. GDDV também altera FANT e ODV0, portanto uma subida de potência após a chamada não isola o efeito de IDPF.
+CODEX_EXIT=0

@@ -1,0 +1,17 @@
+**STATUS — Investigação concluída.** [Relatório PORTE.md](/home/lucasr/Documentos/hackintosh-mac/acer-manager/PORTE.md)
+
+**Resumo**
+
+1. O DMI confirma Acer Nitro ANV15-51, placa Sportage_RTH e BIOS V1.60. O DAMX lista o modelo como testado.
+2. O fonte DKMS local coincide com o clone Linuwu-Sense. O ANV15-51 usa WMI para perfis. A escrita direta no EC pertence ao quirk do ANV15-52.
+3. A GUI Avalonia/C# envia JSON por socket Unix ao daemon Python, que acessa os controles pelo sysfs.
+4. O dispositivo ACPI relevante é `\_SB.PC00.WMID`, de UID `APGe`. O relatório decodifica os 21 registros `_WDG` encontrados.
+5. `WMBH/05` lê RPM e temperaturas pelo EC. A amostra registrou 2333 e 2053 RPM enquanto `fan_speed` indicava `0,0`, o pedido de modo automático.
+6. `WMBH/0E` seleciona o comportamento das ventoinhas, `WMBH/10` define percentuais e `WMBH/16` solicita o perfil térmico.
+7. `WMBE` controla o limite de carga de 80%. `WMAA` controla o timeout do teclado. O quirk local não habilita RGB de quatro zonas.
+8. Em `balanced`, o PL1 observado foi 55 W via MSR e 25 W via MMIO. O AML não demonstra que trocar perfil reprograma esse limite.
+9. O relatório inclui comandos de ensaio, riscos e retorno a `balanced` e `0,0`. A investigação ocorreu sem rede, instalação, sudo ou escrita em sysfs ou EC.
+10. O porte proposto preserva a GUI e usa um kext com `IOUserClient`. A estimativa para validar primeiro a leitura no Sequoia é de 2–5 dias úteis.
+
+**PENDÊNCIAS —** Validar no macOS os retornos ACPI, a restauração da ventilação automática após falha ou suspensão e o efeito de cada perfil sobre o PL1.
+CODEX_EXIT=0

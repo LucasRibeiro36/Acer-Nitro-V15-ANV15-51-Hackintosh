@@ -11,7 +11,7 @@ CXXFLAGS=(-target x86_64-apple-macos10.15 -std=c++14 -O2 -g0
   -fapple-kext -mkernel -nostdinc -nostdinc++ -fno-builtin -fno-common -fno-exceptions -fno-rtti
   -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -fno-strict-aliasing -mno-red-zone
   -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT
-  -DPRODUCT_NAME=$NAME -DMODULE_VERSION=$VER -DLILU_CUSTOM_IOKIT_INIT=1
+  -DPRODUCT_NAME=$NAME -DMODULE_VERSION=$VER -DLILU_CUSTOM_IOKIT_INIT=1 -DLILU_CUSTOM_KMOD_INIT=1
   -isystem "$SDK/Headers" -I "$LILU" -I "$VSMC" -Wno-unknown-warning-option -Wno-ossharedptr-misuse -Wno-vla)
 for src in SMCAcerNitro.cpp kern_start.cpp "$LILU/Library/plugin_start.cpp"; do
   clang++ "${CXXFLAGS[@]}" -c "$src" -o "$OUT/obj/$(basename "${src%.cpp}").o"

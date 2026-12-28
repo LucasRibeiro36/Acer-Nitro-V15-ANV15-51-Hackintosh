@@ -47,6 +47,9 @@ static int hwpBoostHandler SYSCTL_HANDLER_ARGS;
 static int hwpMsHandler SYSCTL_HANDLER_ARGS;
 static int hwpCountHandler SYSCTL_HANDLER_ARGS;
 static int pscaleHandler SYSCTL_HANDLER_ARGS;
+static int fanTimeoutHandler SYSCTL_HANDLER_ARGS;
+static int pkgPowerHandler SYSCTL_HANDLER_ARGS;
+static int gFanTimeout = 120;  // seconds without a fan write before manual fans go back to auto (atomic)
 static bool gPscale;  // guarded by acpiLock; set at start unless -acernitropscaleoff
 static bool hwpRun(int command, uint64_t *count);
 // Last kLogLines messages, also sent to IOLog: OpenCore-injected kexts often miss dmesg/log show (kern.acernitro.log).
@@ -54,6 +57,11 @@ static constexpr unsigned kLogLines = 24, kLogWidth = 160;
 static char gLog[kLogLines][kLogWidth];
 static unsigned gLogNext;
 static IOSimpleLock *gLogLock;
+extern bool ADDPR(startSuccess);
+extern int gLiluAccess, gLiluShouldLoad;
+extern uint64_t gLiluStartNs;
+bool acernitroOwnGates();
+
 static void acLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void acLog(const char *fmt, ...) {
     char line[kLogWidth];
@@ -113,12 +121,16 @@ SYSCTL_PROC(_kern_acernitro, OID_AUTO, pl1_msr_raw, CTLTYPE_QUAD | CTLFLAG_RD | 
     nullptr, 2, tauHandler, "Q", "MSR 0x610 raw");
 SYSCTL_PROC(_kern_acernitro, OID_AUTO, pl1_mmio_raw, CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED,
     nullptr, 3, tauHandler, "Q", "MMIO 0x59A0/0x59A4 raw");
+SYSCTL_PROC(_kern_acernitro, OID_AUTO, fan_timeout, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED,
+    nullptr, 0, fanTimeoutHandler, "I", "Seconds without a fan write before max or manual fans go back to auto, 10-300");
+SYSCTL_PROC(_kern_acernitro, OID_AUTO, pkg_mw, CTLTYPE_INT | CTLFLAG_RD | CTLFLAG_LOCKED,
+    nullptr, 0, pkgPowerHandler, "I", "CPU package power, mW, averaged since the previous read (-1 on the first)");
 SYSCTL_PROC(_kern_acernitro, OID_AUTO, pscale, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED,
     nullptr, 0, pscaleHandler, "I", "1: hwpboost also raises the P-core HWP max to 58 (capped by 0x771); 0: off");
 SYSCTL_PROC(_kern_acernitro, OID_AUTO, autoperf, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED,
-    nullptr, 0, autoPerfHandler, "I", "1: on AC, boot (+20 s) and wake run GDDV/mode 1/mode 4/hwpboost; 0: off");
+    nullptr, 0, autoPerfHandler, "I", "1: on AC, boot (+20 s), wake and cable (+3 s) run GDDV/mode 1/mode 4/hwpboost; 0: off");
 ACER_CTL(mode, C_MODE, "Profile: 0 quiet, 1 balanced, 4 performance");
-ACER_CTL(fan, C_FAN, "Fans: 0 auto, 1 max, 2 manual (120 s watchdog)");
+ACER_CTL(fan, C_FAN, "Fans: 0 auto, 1 max, 2 manual (back to auto after fan_timeout s)");
 ACER_CTL(fan_cpu, C_FANCPU, "Manual CPU fan percent (0 auto, 1-29 becomes 30)");
 ACER_CTL(fan_gpu, C_FANGPU, "Manual GPU fan percent (0 auto, 1-29 becomes 30)");
 ACER_CTL(battlimit, C_BATT, "Battery limit 80 percent: 0/1");
@@ -161,7 +173,7 @@ SYSCTL_PROC(_kern_acernitro, OID_AUTO, cpu_msrs, CTLTYPE_STRING | CTLFLAG_RD | C
 SYSCTL_PROC(_kern_acernitro, OID_AUTO, ec_dump, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
     nullptr, 0, ecDumpHandler, "A", "EC window 0xFE708500, 256 bytes hex, read-only");
 ACER_LIMIT(battery_state, BATTERY_STATE, "EC battery state: 0 idle/absent, 1 discharging, 2 charging");
-static sysctl_oid *const controlOids[] {&sysctl__kern_acernitro_pscale, &sysctl__kern_acernitro_autoperf, &sysctl__kern_acernitro_hwpboost, &sysctl__kern_acernitro_hwpboost_ms, &sysctl__kern_acernitro_acpulse, &sysctl__kern_acernitro_gddv, &sysctl__kern_acernitro_perf, &sysctl__kern_acernitro_mode,
+static sysctl_oid *const controlOids[] {&sysctl__kern_acernitro_fan_timeout, &sysctl__kern_acernitro_pscale, &sysctl__kern_acernitro_autoperf, &sysctl__kern_acernitro_hwpboost, &sysctl__kern_acernitro_hwpboost_ms, &sysctl__kern_acernitro_acpulse, &sysctl__kern_acernitro_gddv, &sysctl__kern_acernitro_perf, &sysctl__kern_acernitro_mode,
     &sysctl__kern_acernitro_fan, &sysctl__kern_acernitro_fan_cpu, &sysctl__kern_acernitro_fan_gpu,
     &sysctl__kern_acernitro_battlimit,
     &sysctl__kern_acernitro_usbcharge, &sysctl__kern_acernitro_kbtimeout};
@@ -177,7 +189,7 @@ static sysctl_oid *const sensorOids[] {&sysctl__kern_acernitro_idpf, &sysctl__ke
     &sysctl__kern_acernitro_psys_pl2_enable, &sysctl__kern_acernitro_pl4,
     &sysctl__kern_acernitro_pl1_msr_enable, &sysctl__kern_acernitro_pl2_msr_enable,
     &sysctl__kern_acernitro_pkg_msr_lock, &sysctl__kern_acernitro_actp_raw,
-    &sysctl__kern_acernitro_btst, &sysctl__kern_acernitro_battery_state, &sysctl__kern_acernitro_cpu_msrs, &sysctl__kern_acernitro_ec_dump, &sysctl__kern_acernitro_hwpboost_count,
+    &sysctl__kern_acernitro_btst, &sysctl__kern_acernitro_battery_state, &sysctl__kern_acernitro_cpu_msrs, &sysctl__kern_acernitro_ec_dump, &sysctl__kern_acernitro_hwpboost_count, &sysctl__kern_acernitro_pkg_mw,
     &sysctl__kern_acernitro_pl1_msr_tau_ms, &sysctl__kern_acernitro_pl1_mmio_tau_ms, &sysctl__kern_acernitro_pl1_msr_raw, &sysctl__kern_acernitro_pl1_mmio_raw};
 static bool perfClaimed;
 static bool gLogRegistered;
@@ -277,12 +289,22 @@ class EXPORT SMCAcerNitro : public IOService {
     friend int pscaleHandler SYSCTL_HANDLER_ARGS;
     IOTimerEventSource *autoTimer {};
     bool autoPerf {};      // guarded by acpiLock; false with -acernitroautooff
-    int autoStep {};       // 1: GDDV if needed + mode 1; 2: mode 4 + hwpboost + report
-    const char *autoWhy {""};
+    int autoStep {};       // 1: GDDV if needed + mode 1; 2: mode 4 + hwpboost; 3: hwpboost retry; then report
+    enum : int { EV_BOOT = 1, EV_WAKE = 2, EV_AC = 4 };
+    int autoWhy {};        // events folded into the pending sequence; cleared when it ends
+    int autoRetry {};
+    bool slept {};         // set by a real sleep (setPowerState 0); only then is power-on a wake
+
+    void whyText(char *out, size_t size) const {
+        snprintf(out, size, "%s%s%s%s%s", autoWhy & EV_BOOT ? "boot" : "",
+            (autoWhy & EV_BOOT) && (autoWhy & (EV_WAKE | EV_AC)) ? "+" : "", autoWhy & EV_WAKE ? "wake" : "",
+            (autoWhy & EV_WAKE) && (autoWhy & EV_AC) ? "+" : "", autoWhy & EV_AC ? "ac" : "");
+    }
 
     // Callers hold acpiLock or run before sysctls exist. Runs on the work loop, never on the PM thread.
-    void autoSchedule(uint32_t ms, const char *why) {
-        autoStep = 1; autoWhy = why;
+    // Events that land while a sequence is pending merge into it: one sequence, restarted from step 1.
+    void autoSchedule(uint32_t ms, int why) {
+        autoWhy |= why; autoStep = 1; autoRetry = 0;
         autoTimer->setTimeoutMS(ms);
     }
 
@@ -290,9 +312,11 @@ class EXPORT SMCAcerNitro : public IOService {
         auto self = static_cast<SMCAcerNitro *>(owner);
         IOLockLock(self->acpiLock);
         if (!self->autoPerf || !self->powered) { self->autoStep = 0; IOLockUnlock(self->acpiLock); return; }
+        char why[16];
+        self->whyText(why, sizeof(why));
         if (!__atomic_load_n(&self->ac, __ATOMIC_RELAXED)) {
-            acLog("acernitro: autoperf %s: on battery, skipped\n", self->autoWhy);
-            self->autoStep = 0; IOLockUnlock(self->acpiLock); return;
+            acLog("acernitro: autoperf %s: on battery, skipped\n", why);
+            self->autoStep = 0; self->autoWhy = 0; IOLockUnlock(self->acpiLock); return;
         }
         if (self->autoStep == 1) {
             // IDPF stays 0x55 across sleep (the _PTS/_WAK pair saves and restores it), so GDDV only runs when it is not.
@@ -300,17 +324,27 @@ class EXPORT SMCAcerNitro : public IOService {
             self->ctlWrite(C_MODE, 1);
             self->autoStep = 2;
             sender->setTimeoutMS(2000);
-        } else if (self->autoStep == 2) {
-            self->ctlWrite(C_MODE, 4);
-            if (!checkKernelArgument("-acernitrohwpoff")) {
+        } else {
+            if (self->autoStep == 2) self->ctlWrite(C_MODE, 4);
+            bool hwpWanted = !checkKernelArgument("-acernitrohwpoff");
+            if (hwpWanted) {
                 if (!self->hwpOn && hwpRun(1, nullptr)) self->hwpOn = true;
                 if (self->hwpOn) self->hwpTimer->setTimeoutMS(self->hwpMs);
             }
+            // Early in boot XCPM has not enabled HWP yet (IA32_PM_ENABLE bit 0 = 0), so the boost touches no core.
+            // Retry every 2 s for up to 60 s instead of reporting hwpboost=0.
+            if (hwpWanted && !self->hwpOn && self->autoRetry < 30) {
+                self->autoRetry++; self->autoStep = 3;
+                sender->setTimeoutMS(2000);
+                IOLockUnlock(self->acpiLock);
+                return;
+            }
             // ponytail: checks the MSR PL1 only; the field test ran 35 W with pl1_msr=55 and pl1_mmio=25.
             int msr = static_cast<int>(msrLimit(PL1_MSR)), mmio = mmioLimit(false);
-            acLog("acernitro: autoperf %s: pl1_msr=%d W pl1_mmio=%d W idpf=%d hwpboost=%d%s\n", self->autoWhy, msr, mmio,
-                self->embxByte(0xD2), self->hwpOn, msr >= 55 ? "" : " (pl1_msr did not reach 55 W)");
-            self->autoStep = 0;
+            acLog("acernitro: autoperf %s: pl1_msr=%d W pl1_mmio=%d W idpf=%d hwpboost=%d pscale=%d%s%s\n", why, msr,
+                mmio, self->embxByte(0xD2), self->hwpOn, gPscale, msr >= 55 ? "" : " (pl1_msr did not reach 55 W)",
+                hwpWanted && !self->hwpOn ? " (HWP not enabled after 60 s)" : "");
+            self->autoStep = 0; self->autoWhy = 0;
         }
         IOLockUnlock(self->acpiLock);
     }
@@ -394,20 +428,21 @@ class EXPORT SMCAcerNitro : public IOService {
         if (now != self->lastAc && self->acpiLock && IOLockTryLock(self->acpiLock)) {
             if (self->lastAc == 0 && now == 1 && self->autoPerf && self->powered) {
                 acLog("acernitro: AC plugged in, autoperf in 3 s\n");
-                self->autoSchedule(3000, "ac");
+                self->autoSchedule(3000, EV_AC);
             }
             self->lastAc = now;
             IOLockUnlock(self->acpiLock);
         }
     }
 
-    // Manual fans revert to auto after 120 s without a fan write. Runs on the work loop after `lock` is
+    // Max and manual fans revert to auto after fan_timeout (default 120) s without a fan write. Runs on the work loop after `lock` is
     // released; try-lock so a busy sysctl call (which may sleep) never stalls the loop. Retries next tick.
     void watchdog() {
-        if (__atomic_load_n(&fanMode, __ATOMIC_RELAXED) != 2 ||
-            __atomic_add_fetch(&fanIdle, 1, __ATOMIC_RELAXED) < 120 || !IOLockTryLock(acpiLock))
+        if (!__atomic_load_n(&fanMode, __ATOMIC_RELAXED) ||
+            __atomic_add_fetch(&fanIdle, 1, __ATOMIC_RELAXED) < __atomic_load_n(&gFanTimeout, __ATOMIC_RELAXED) ||
+            !IOLockTryLock(acpiLock))
             return;
-        if (fanMode == 2 && fanIdle >= 120) revertFan("watchdog 120 s");
+        if (fanMode && fanIdle >= __atomic_load_n(&gFanTimeout, __ATOMIC_RELAXED)) revertFan("watchdog");
         IOLockUnlock(acpiLock);
     }
 
@@ -440,7 +475,8 @@ class EXPORT SMCAcerNitro : public IOService {
 
     void revertFan(const char *why) {
         if (!fanMode) return;
-        SYSLOG("acernitro", "fan back to auto: %s", why);
+        acLog("acernitro: fan %s -> auto: %s (fan_timeout %d s)\n", fanMode == 1 ? "max" : "manual", why,
+              __atomic_load_n(&gFanTimeout, __ATOMIC_RELAXED));
         fanSet(0);
     }
 
@@ -578,8 +614,17 @@ public:
 
     bool start(IOService *provider) override {
         logEarly();
-        acLog("acernitro: start (Lilu %d)\n", ADDPR(startSuccess));
-        if (!ADDPR(startSuccess)) { acLog("acernitro: start failed: Lilu plugin not started\n"); return false; }
+        // The kmod start routine runs before IOKit instantiates the class; wait (max 5 s) in case it has not.
+        for (int i = 0; i < 100 && !__atomic_load_n(&gLiluStartNs, __ATOMIC_ACQUIRE); i++) IOSleep(50);
+        acLog("acernitro: lilu kmod start %llu ms, requestAccess %d, shouldLoad %d, startSuccess %d\n",
+              gLiluStartNs / 1000000ULL, gLiluAccess, gLiluShouldLoad, ADDPR(startSuccess));
+        if (!ADDPR(startSuccess)) {
+            // shouldLoad ran and refused (disabled by boot-arg or wrong macOS): respect it.
+            if (gLiluShouldLoad != -1) { acLog("acernitro: start failed: Lilu refused (%d)\n", gLiluShouldLoad); return false; }
+            // Handshake never got that far (TooLate/Offline/not run): apply the same gates ourselves.
+            if (!acernitroOwnGates()) { acLog("acernitro: start skipped: disabled by boot-arg or macOS version\n"); return false; }
+            acLog("acernitro: Lilu handshake missed (%d), own gates passed, starting anyway\n", gLiluAccess);
+        }
         if (!IOService::start(provider)) { acLog("acernitro: start failed: IOService::start\n"); return false; }
         auto descriptor = IOMemoryDescriptor::withPhysicalAddress(0xFE708500ULL, 256, kIODirectionIn);
         if (descriptor) {
@@ -646,7 +691,7 @@ public:
                 IOLockLock(acpiLock);
                 autoPerf = !checkKernelArgument("-acernitroautooff");
                 gPscale = !checkKernelArgument("-acernitropscaleoff");
-                if (autoPerf) autoSchedule(20000, "boot");
+                if (autoPerf) autoSchedule(20000, EV_BOOT);
                 IOLockUnlock(acpiLock);
             }
             acLog("acernitro: started, ac=%d\n", __atomic_load_n(&ac, __ATOMIC_RELAXED));
@@ -666,10 +711,14 @@ public:
         if (powered) timer->setTimeoutMS(1000);
         else timer->cancelTimeout();
         IOLockUnlock(lock);
-        if (!state) { hwpTimer->cancelTimeout(); autoTimer->cancelTimeout(); autoStep = 0; }  // stop before sleep
-        else {
+        // A pending sequence (boot or ac) keeps its events in autoWhy and runs again, merged, after the wake.
+        if (!state) { slept = true; hwpTimer->cancelTimeout(); autoTimer->cancelTimeout(); autoStep = 0; }
+        else if (!slept) {
+            acLog("acernitro: power on (initial), not a wake\n");  // PM's first call after registerPowerDriver
+        } else {
+            slept = false;
             if (hwpOn) hwpTimer->setTimeoutMS(hwpMs);  // resume after wake if it was on
-            if (autoPerf) autoSchedule(3000, "wake");  // wake undoes PL1 55 W: redo mode 1/mode 4 off this thread
+            if (autoPerf) autoSchedule(3000, EV_WAKE);  // wake undoes PL1 55 W: redo mode 1/mode 4 off this thread
         }
         IOLockUnlock(acpiLock);
         return kIOPMAckImplied;
@@ -1160,7 +1209,7 @@ static int autoPerfHandler SYSCTL_HANDLER_ARGS {
         else if (value != 0 && value != 1) error = EINVAL;
         else {
             self->autoPerf = value;
-            if (!value) { self->autoTimer->cancelTimeout(); self->autoStep = 0; }  // hwpboost stays as it is
+            if (!value) { self->autoTimer->cancelTimeout(); self->autoStep = 0; self->autoWhy = 0; }  // hwpboost stays as it is
         }
     }
     IOLockUnlock(self->acpiLock);
@@ -1220,4 +1269,28 @@ static int pscaleHandler SYSCTL_HANDLER_ARGS {
     }
     IOLockUnlock(self->acpiLock);
     return error;
+}
+
+static int fanTimeoutHandler SYSCTL_HANDLER_ARGS {
+    int value = __atomic_load_n(&gFanTimeout, __ATOMIC_RELAXED);
+    int error = sysctl_handle_int(oidp, &value, 0, req);
+    if (error || !req->newptr) return error;
+    if (value < 10 || value > 300) return EINVAL;
+    __atomic_store_n(&gFanTimeout, value, __ATOMIC_RELAXED);
+    return 0;
+}
+
+// Package power over a 50 ms window: MSR 0x611 (32-bit, wraps), energy unit 1/2^ESU J (0x606 bits 12:8).
+// The size probe (no oldptr) skips the measurement, so `sysctl` waits one window, not two.
+static int pkgPowerHandler SYSCTL_HANDLER_ARGS {
+    if (req->newptr) return EPERM;
+    int mw = -1;
+    if (req->oldptr) {
+        int64_t e0 = msr64(0x611);
+        IOSleep(50);
+        int64_t e1 = msr64(0x611), units = msr64(0x606);
+        if (e0 >= 0 && e1 >= 0 && units >= 0)
+            mw = static_cast<int>((((uint32_t)e1 - (uint32_t)e0) * 1000000ULL >> ((units >> 8) & 0x1F)) / 50);
+    }
+    return sysctl_handle_int(oidp, &mw, 0, req);
 }

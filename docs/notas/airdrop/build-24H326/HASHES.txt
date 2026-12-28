@@ -1,0 +1,2 @@
+b0d4dac303b389900d4bc7ed669bdd8826910773d6edd6f3def613253256589d  AirportMtkBtPatcher.kext/Contents/MacOS/AirportMtkBtPatcher
+618a1dfc4f05eb20ceaa4f568cf6ef9f8cdd9acb3bc61f75b4b654e78ee60b78  AirportMtkBtPatcher.kext/Contents/Info.plist

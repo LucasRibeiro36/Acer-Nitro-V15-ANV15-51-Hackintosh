@@ -1,0 +1,70 @@
+## STATUS
+
+Kext compilado com **16 novos sysctls somente leitura**. A [EFI nova](/home/lucasr/Documentos/EFI-pendrive-limites-2026-12-22) está validada. A única diferença em relação à base é o executável do kext. Nenhuma escrita nova em EC, MSR ou MMIO. Execução local, sem sudo, rede ou gravação no pendrive.
+
+## NOVOS SYSCTLS
+
+Todos usam o prefixo `kern.acernitro.`. Uma leitura indisponível retorna `-1`. [SMCAcerNitro.cpp:75](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.cpp:75)
+
+| Nome | Fonte | Unidade |
+|---|---|---|
+| `perf_limit_reasons` | MSR `0x64F` | Bruto, 64 bits |
+| `perf_limit_status`, `perf_limit_log` | `0x64F[15:0]`, `[31:16]` | Máscaras de 16 bits, atual e histórica |
+| `gfx_perf_limit_reasons`, `ring_perf_limit_reasons` | MSR `0x6B0`, `0x6B1` | Brutos, 64 bits |
+| `psys_pl1`, `psys_pl2` | MSR `0x65C[14:0]`, `[46:32]`, unidade de `0x606` | W programados para a plataforma |
+| `psys_pl1_enable`, `psys_pl2_enable` | `0x65C[15]`, `[47]` | 0 ou 1 |
+| `pl4` | MSR `0x601[12:0]`, unidade de `0x606` | W de pico do pacote neste Nitro |
+| `pl1_msr_enable`, `pl2_msr_enable`, `pkg_msr_lock` | MSR `0x610[15]`, `[47]`, `[63]` | 0 ou 1 |
+| `actp_raw` | ERAM `+0x6D`, ACTP | Byte bruto, sem escala confirmada |
+| `btst` | ERAM `+0x48`, bit 5 | Bit de alimentação consultado pelo firmware |
+| `battery_state` | ERAM `+0x71` e `+0x72`, conforme `_BST` | 0 parada, cheia ou ausente. 1 descarregando. 2 carregando. |
+
+## ANÁLISE
+
+- **Alta.** O pacote passou de 23,5 para 34,5 W com a bateria ainda carregando e o PL1 MMIO em 55 W. A transição ocorreu sem mudar esse limite. A taxa de carga da bateria não foi medida. [PL1-MACOS.md:104](/home/lucasr/Documentos/hackintosh-mac/acer-manager/PL1-MACOS.md:104)
+- **Alta.** `_Q20` recalcula os avisos da fonte e da bateria e limpa `SMST` no EC. `_Q29` consulta `ACDF` e despacha `_QC8/_QC9`, que notificam a zona térmica e, sob condições, a GPU. `ACWT` guarda o estado anterior da fonte em 0/1. [DSDT.dsl:28538](/home/lucasr/Documentos/hackintosh-mac/acer-manager/acpi/DSDT.dsl:28538) · [DSDT.dsl:28566](/home/lucasr/Documentos/hackintosh-mac/acer-manager/acpi/DSDT.dsl:28566) · [DSDT.dsl:52010](/home/lucasr/Documentos/hackintosh-mac/acer-manager/acpi/DSDT.dsl:52010)
+- **Alta para o AML.** `PPCC` fornece capacidades. Os 11 blocos compactados de `GDDV` contêm políticas PSVT. `TPWR` aparece como externo. Os DSL não definem `PSRC`, `ARTG`, `TRTG`, `ICCM`, `PBOK` ou `RBHF`. IETM/`0x86` pertence ao caminho de `GUAM/BPNT`. IETM/`0x88` pertence ao ajuste de perfil WMI. [PL1-MACOS.md:119](/home/lucasr/Documentos/hackintosh-mac/acer-manager/PL1-MACOS.md:119)
+- **Autoria indeterminada.** Os handlers do cabo não identificam quem programa Psys, PL4 ou ICCMax. Detecção em duas etapas e reação tardia do SO têm **certeza baixa**. O AML não demonstra uma sequência obrigatória `_Q20 → _Q29` nem negociação USB-PD. [PL1-MACOS.md:126](/home/lucasr/Documentos/hackintosh-mac/acer-manager/PL1-MACOS.md:126)
+
+## PROPOSTA
+
+1. **Reavaliar `ACAD._PSR` na tomada.** Risco baixo. Atualiza nomes AML e `PWRS` na RAM do firmware. Sem escrita direta em EC, MSR ou MMIO de potência.
+2. **Reemitir `Notify(ACAD, 0)`.** Risco baixo a moderado. Pode provocar reenumeração. O aviso não grava registradores diretamente. Os efeitos dependem do driver receptor.
+3. **Avaliar `_Q29` com `ACDF` confirmado.** Risco moderado. O método lê o EC e notifica GPU e zona térmica. Os consumidores podem alterar energia ou limites. Nenhuma dessas ações foi implementada. `_Q20` escreve no EC e `PPCC` pode alcançar MMIO. [PL1-MACOS.md:129](/home/lucasr/Documentos/hackintosh-mac/acer-manager/PL1-MACOS.md:129)
+
+## ARQUIVOS
+
+- Implementação e verificação dos nós. [SMCAcerNitro.cpp:588](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/SMCAcerNitro.cpp:588) · [validar.py:20](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/validar.py:20)
+- Unidades, tabela de bits e grau de certeza. [README.md:89](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/README.md:89)
+- Rodada 3, teste comparativo e recuperação pelo Linux. [PL1-MACOS.md:102](/home/lucasr/Documentos/hackintosh-mac/acer-manager/PL1-MACOS.md:102) · [TESTE-MAC.md:193](/home/lucasr/Documentos/hackintosh-mac/acer-manager/TESTE-MAC.md:193) · [TESTE-MAC.md:267](/home/lucasr/Documentos/hackintosh-mac/acer-manager/TESTE-MAC.md:267)
+
+## VALIDAÇÃO
+
+| Comando | Resultado |
+|---|---|
+| `SMCAcerNitro/build-linux.sh` | Gerou kext Mach-O x86_64. O linker avisou sobre o diretório de frameworks ausente. |
+| `python3 -I SMCAcerNitro/validar.py` | Passou. |
+| `llvm-nm -u` | Mesmos símbolos indefinidos da base. `_rdmsr_carefully` presente. Sem `wrmsr`, `configWrite` ou `___cxa_atexit` indefinidos. |
+| `llvm-objdump -d` | Nenhuma instrução `wrmsr`. |
+| `clang++` com MSRs simulados | Passaram bruto de 64 bits, máscaras, unidades, enables, lock e retorno `-1`. |
+| `ocvalidate.linux` 1.0.8 do ZIP local, extraído em `mktemp -d` | Base, nova e emergência aprovadas. |
+
+## EFI
+
+`diff -r` entre o kext compilado e o da EFI nova — idênticos.  
+`diff -rq` entre nova e base — apenas `EFI/OC/Kexts/SMCAcerNitro.kext/Contents/MacOS/SMCAcerNitro` difere.
+
+| SHA-256 | Valor |
+|---|---|
+| `config.plist` da base e da nova | `13f8bcf2afbbd1ab242a9b947e0684f2203327b7e852dc3b535681b2890cdc91` |
+| Binário da base | `67ad94c376036c4ab260f318b21394aaa4986cb649f5470712d9d4a260142086` |
+| Binário compilado e da nova | `640967d68db37d342b7384fce1a301b526d43da2994a60897d6b5257e590ff45` |
+| `config.plist` de emergência | `839ceed4d2a6941273ba8aff45386bfc6ae0f8c15d102d3bc46ceba34faf045d` |
+| Binário de emergência | `25f2c03fe665deaa954ee182432cc9939e15671422e4ccc6570056e3430888b6` |
+
+## PENDÊNCIAS
+
+Falta testar o boot no Sequoia e comparar os **bits ativos** de `0x64F` nos patamares de 19–24 W e 34 W. A Etapa 5 seleciona todos os diagnósticos sem acionar as consultas WMI antigas da árvore completa. [TESTE-MAC.md:211](/home/lucasr/Documentos/hackintosh-mac/acer-manager/TESTE-MAC.md:211)
+
+A edição específica do SDM para Raptor Lake-H não estava disponível localmente. Os bits dependentes do modelo estão marcados com o grau de certeza. [README.md:107](/home/lucasr/Documentos/hackintosh-mac/acer-manager/SMCAcerNitro/README.md:107)
+CODEX_EXIT=0

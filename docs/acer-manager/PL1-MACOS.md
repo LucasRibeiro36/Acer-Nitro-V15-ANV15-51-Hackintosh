@@ -230,3 +230,11 @@ São duas partes, e as duas são necessárias:
    reaplica `desired`=0 e EPP=0 (mín./máx. intactos) por timer de 1 s.
 Resultado: 34,6–36,7 W sustentados com carga, sem mexer no cabo (Etapa 12). A Etapa 13 automatiza no boot e no wake,
 só na tomada. Pendente: correção das unidades dos P-cores (`max` 58) para liberar 4,6 GHz num núcleo.
+
+## Causa da falha antiga no boot na bateria (Etapas 15 e 17)
+
+Na EFI autolog, um boot na bateria deixava o kext carregado e sem instância (`"SMCAcerNitro"=0` no ioreg, sem log).
+A suspeita era a primeira leitura do EC fora da faixa, mas ela veio normal no boot seguinte. A causa real apareceu na
+Etapa 17: a rotina de carga do SDK do Lilu chama `requestAccess()` com `IOLockTryLock` e desiste se outro plugin segura
+a trava naquele instante (LockError). É uma corrida, sem relação com a bateria: por isso era intermitente. Corrigida
+na gui2 com uma rotina de carga própria que espera pela trava (`kexts/SMCAcerNitro/kern_start.cpp`).

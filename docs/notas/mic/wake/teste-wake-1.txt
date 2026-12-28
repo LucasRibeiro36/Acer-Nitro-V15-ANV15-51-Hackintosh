@@ -1,0 +1,18 @@
+# teste 1 - sleep 19:10:13 -> wake 19:12:33 (gravado 19:13:21)
+2026-12-21 19:09:00 latsof-wake[1953] iniciado (uid 0); aguardando wake
+2026-12-21 19:09:58 latsof-wake[1953] sleep
+2026-12-21 19:12:33 latsof-wake[1953] wake (motivo: XDCI CNVW); auto=0 em 10 s
+2026-12-21 19:12:43 latsof-wake[1953] antes do auto=0: Status=OK
+2026-12-21 19:12:43 latsof-wake[1953] auto=0 -> ok
+2026-12-21 19:12:48 latsof-wake[1953] auto=1 -> ok
+2026-12-21 19:12:58 latsof-wake[1953] 10 s depois do auto=1: Status=OK
+# pmset
+2026-12-21 19:10:13 -0300 Sleep               	Entering Sleep state due to 'Software Sleep pid=196':TCPKeepAlive=active 
+2026-12-21 19:12:33 -0300 Wake                	Wake from Normal Sleep [CDNVA] : due to XDCI CNVW/UserActivity Assertion 
+# ioreg LatSOFAudioDevice
+"FW-Ready" = "OK"
+"Status" = "OK"
+"IPC-Test" = "ROUND-TRIP OK ret=0xffffffea outbox=0x82000"
+"Topology" = "8 OK, 0 FAIL"
+# Wi-Fi (só leitura)
+	status: active

@@ -42,6 +42,8 @@ O comando gera build/SMCAcerNitro.kext. O projeto compila o ponto de entrada pad
 
 Guarde uma cópia inicializável da EFI. Copie SMCAcerNitro.kext para EFI/OC/Kexts e acrescente a entrada em Kernel > Add do config.plist **depois de Lilu.kext e VirtualSMC.kext**. Use Enabled = true, Arch = x86_64, BundlePath = SMCAcerNitro.kext, ExecutablePath = Contents/MacOS/SMCAcerNitro e PlistPath = Contents/Info.plist. MinKernel = 24.0.0 e MaxKernel = 24.99.99 limitam a entrada ao Sequoia. Reinicie para aplicar.
 
+O kext tem a própria rotina de carga do Lilu (`kern_start.cpp`, `LILU_CUSTOM_KMOD_INIT`). A do SDK chama `requestAccess()` com `IOLockTryLock`: se outro plugin segura a trava do Lilu nesse instante, falha com LockError e o kext não sobe no boot inteiro. Era a falha intermitente do boot na bateria (kext carregado, nenhuma instância). A rotina própria espera pela trava; se o Lilu já tiver fechado os pedidos (TooLate), aplica as mesmas regras (boot-args e Sequoia) e sobe assim mesmo, porque o kext não usa nada do Lilu depois da carga. A primeira linha do log mostra o resultado: `lilu kmod start <ms>, requestAccess <n>, shouldLoad <n>, startSuccess <0|1>` (0 = ok, 1 = LockError, 6 = TooLate, 7 = Offline, −1 = não chegou).
+
 Para desativar, acrescente `-acernitrooff` aos boot-args do OpenCore e reinicie. O plugin também respeita `-liludisable` e `-vsmcoff`. Para diagnóstico no build Debug, use `-acernitrodbg` e procure por `acernitro` no log do kernel.
 
 ## Limites de uso
@@ -74,8 +76,10 @@ Notas:
 ### Regras de segurança das ventoinhas
 
 - Piso: percentual manual de 1 a 29 vira 30.
-- Watchdog: em modo manual, sem escrita em `fan`, `fan_cpu` ou `fan_gpu` por 120 s, volta para automático (vai para o log).
-- Ao dormir, ao parar o kext e ao desligar ou reiniciar, volta para automático. O modo máximo também volta, mas não tem watchdog.
+- Watchdog: em modo máximo ou manual, sem escrita em `fan`, `fan_cpu` ou `fan_gpu` por `fan_timeout` segundos (padrão 120, de 10 a 300), volta para automático. O AcerNitroMenu baixa para 15 s enquanto está aberto e manda um keep-alive a cada 5 s; se o app travar, as ventoinhas voltam ao automático.
+- Ao dormir, ao parar o kext e ao desligar ou reiniciar, volta para automático.
+- Todo retorno vai para o `kern.acernitro.log`: `fan max|manual -> auto: watchdog|sleep|stop|shutdown (fan_timeout N s)`.
+- `pkg_mw` (leitura): potência do pacote em mW, medida pelo MSR 0x611 numa janela de 50 ms (cada leitura demora isso). É um valor instantâneo: pode passar do PL1 dentro do tau de 56 s, até o PL2 de 115 W.
 - Depois do sono, o estado é `fan=0`. Escreva de novo, se quiser.
 - `-acernitroperfoff` nos boot-args não registra nenhum sysctl (controles, sensores e limites PL1/PL2). As keys SMC continuam iguais.
 
@@ -156,7 +160,11 @@ Duas partes, as duas necessárias (detalhes em `docs/acer-manager/PL1-MACOS.md` 
    highest do 0x771. Mínimo intacto. É a única escrita em MSR do kext.
 
 A automação roda só na tomada: no boot (+20 s), no wake (+3 s) e ao conectar o cabo (+3 s, bit 0 do EC +0x40, lido
-pelo timer de 1 s). Na bateria registra `on battery, skipped`.
+pelo timer de 1 s). Na bateria registra `on battery, skipped`. Só conta como wake a volta de um sleep de verdade
+(`setPowerState(0)` antes): a chamada inicial do macOS depois do `registerPowerDriver` só registra
+`power on (initial), not a wake`. Eventos que caem juntos viram uma sequência só (`boot+wake`, `boot+ac`). Cedo no
+boot o XCPM ainda não ligou o HWP (`IA32_PM_ENABLE` bit 0 = 0): o boost tenta de novo a cada 2 s por até 60 s.
+Linha final: `autoperf <evento>: pl1_msr=55 W pl1_mmio=55 W idpf=85 hwpboost=1 pscale=1`.
 
 | Nó em `kern.acernitro` | Valores | Desligar desde o boot |
 |---|---|---|
